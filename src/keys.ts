@@ -3,6 +3,7 @@
 import { cycleRepeat, livePosition, next, nudgeVolume, player, previous, seek, toggleMute, togglePlay, toggleShuffle } from "./player";
 import { goBack, goTop } from "./nav";
 import { settings } from "./settings";
+import { toggleLook } from "./visuals/switch";
 import { toggleMini } from "./window";
 
 export const SHORTCUTS: [string, string][] = [
@@ -17,6 +18,7 @@ export const SHORTCUTS: [string, string][] = [
   ["ctrl k  or  /", "search"],
   ["alt ←  or  backspace", "back"],
   ["ctrl m", "mini player"],
+  ["v", "visuals on / off"],
 ];
 
 export function installShortcuts() {
@@ -90,6 +92,8 @@ export function installShortcuts() {
         return player.get().track && toggleShuffle();
       case "r":
         return player.get().track && cycleRepeat();
+      case "v":
+        return toggleLook();
     }
   });
 }

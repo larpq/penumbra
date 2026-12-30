@@ -11,8 +11,10 @@ import { startPolling, startSdk } from "./player";
 import { installEffects } from "./effects";
 import { settings } from "./settings";
 import type { Me } from "./types";
+import { greet } from "./update";
 import { Icon } from "./ui";
 import { mini, toggleMini } from "./window";
+import { Visuals } from "./visuals";
 import { Album } from "./pages/Album";
 import { Artist } from "./pages/Artist";
 import { Connect } from "./pages/Connect";
@@ -36,10 +38,12 @@ export default function App() {
   return (
     <>
       <Ambient />
-      <div className="app">
-        <Titlebar />
-        {signedIn ? <Player /> : <Connect />}
-      </div>
+      <Visuals>
+        <div className="app">
+          <Titlebar />
+          {signedIn ? <Player /> : <Connect />}
+        </div>
+      </Visuals>
       <Toasts />
     </>
   );
@@ -48,11 +52,12 @@ export default function App() {
 function Titlebar() {
   const win = getCurrentWindow();
   const isMini = mini.use((s) => s.on);
+  const bells = settings.use((s) => s.look === "bells" && !s.eco);
   return (
     <header className="titlebar" data-tauri-drag-region>
       <div className="brand" data-tauri-drag-region>
         <div className="brand-mark" />
-        penumbra
+        {bells ? "pënumbra" : "penumbra"}
       </div>
       <div className="drag" data-tauri-drag-region />
       <div className="winbtns">
@@ -76,6 +81,7 @@ function Player() {
     startPolling();
     const t = setTimeout(startSdk, 50);
     installEffects();
+    greet();
     // Extended-quota apps still get `product`; development-mode apps learn it
     // from the SDK's account_error or a PREMIUM_REQUIRED answer instead.
     cached<Me>("/me", 600_000)

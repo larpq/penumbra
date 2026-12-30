@@ -1,5 +1,6 @@
-//! penumbra's native side is deliberately tiny: the window, plus a one-shot
-//! loopback listener that catches Spotify's OAuth redirect. Everything else
+//! penumbra's native side is deliberately tiny: the window, a one-shot
+//! loopback listener that catches Spotify's OAuth redirect, the bridge to
+//! Equalizer APO, the ears for the visuals and the updater. Everything else
 //! (Web API, Web Playback SDK) runs in the webview.
 
 use std::io::{Read, Write};
@@ -10,6 +11,9 @@ use std::time::{Duration, Instant};
 use tauri_plugin_opener::OpenerExt;
 
 mod apo;
+mod beat;
+mod listen;
+mod update;
 
 /// Bumped on every sign-in attempt so an older, abandoned wait gives up the port.
 static ATTEMPT: AtomicU64 = AtomicU64::new(0);
@@ -108,24 +112,34 @@ fn open_external(app: tauri::AppHandle, url: String) -> Result<(), String> {
     app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
 
+/// "Only while penumbra plays": don't leave effects on after quitting.
+fn leave_no_effects() {
+    if CLEAR_FX_ON_EXIT.load(Ordering::SeqCst) {
+        if let Some(dir) = apo::config_dir() {
+            let _ = apo::apply_in(&dir, "# penumbra closed: effects off\r\n", None);
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default().plugin(tauri_plugin_opener::init());
     // Optional global hotkeys (media keys, ctrl+alt shortcuts) set from the settings page.
     #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_global_shortcut::Builder::new().build());
+    let builder = builder.plugin(tauri_plugin_global_shortcut::Builder::new().build()).plugin(tauri_plugin_updater::Builder::new().build());
     builder
-        .invoke_handler(tauri::generate_handler![oauth_login, fx_status, fx_apply, fx_remove, open_external])
+        .manage(update::Waiting::default())
+        .invoke_handler(tauri::generate_handler![
+            oauth_login, fx_status, fx_apply, fx_remove, open_external,
+            listen::listen_start, listen::listen_stop,
+            update::update_fetch, update::update_install,
+        ])
         .build(tauri::generate_context!())
         .expect("error while building penumbra")
-        .run(|_, event| {
+        .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
-                // "Only while penumbra plays": don't leave effects on after quitting.
-                if CLEAR_FX_ON_EXIT.load(Ordering::SeqCst) {
-                    if let Some(dir) = apo::config_dir() {
-                        let _ = apo::apply_in(&dir, "# penumbra closed: effects off\r\n", None);
-                    }
-                }
+                leave_no_effects();
+                update::install_on_exit(app);
             }
         });
 }

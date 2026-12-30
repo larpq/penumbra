@@ -2,6 +2,8 @@
 // glows and the active dock tile) and --tint-deep (dark, for the dock body).
 import type { Art } from "./art";
 import { settings, type Accent } from "./settings";
+import { createStore } from "./store";
+import { LOOK_HUE } from "./visuals/looks";
 
 const FIXED: Record<Exclude<Accent, "album" | "mono">, number> = { ice: 200, violet: 258, rose: 340, mint: 155, amber: 38 };
 export const SWATCHES: [Accent, string][] = [
@@ -11,16 +13,22 @@ export const SWATCHES: [Accent, string][] = [
 ];
 
 let lastArt: Art | null = null;
+/** The cover's vivid colour for the visuals, whatever the accent is set to. */
+export const cover = createStore<{ hue: number | null }>({ hue: null });
 
 export function applyColours(art?: Art | null) {
-  if (art !== undefined) lastArt = art;
-  const { accent, strength: k, eco } = settings.get();
+  if (art !== undefined) {
+    lastArt = art;
+    if (cover.get().hue !== (art?.hue ?? null)) cover.set({ hue: art?.hue ?? null });
+  }
+  const { accent, strength: k, eco, look } = settings.get();
+  const own = eco ? undefined : LOOK_HUE[look]; // a look brings its own colour unless one is picked
   const root = document.documentElement.style;
   let hue: number | null = null;
   let deep: { h: number; s: number } | null = null;
   if (accent === "album") {
-    hue = lastArt?.hue ?? null;
-    deep = lastArt?.deep ?? null;
+    hue = own ?? lastArt?.hue ?? null;
+    deep = own === undefined ? lastArt?.deep ?? null : { h: own, s: 0.5 };
   } else if (accent !== "mono") {
     hue = FIXED[accent];
     deep = { h: hue, s: 0.45 };

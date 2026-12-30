@@ -1,11 +1,14 @@
 import { createStore } from "./store";
 
-export type Toast = { id: number; msg: string; kind: "good" | "bad" | "info" };
+export type Toast = { id: number; msg: string; kind: "good" | "bad" | "info"; action?: Action };
+export type Action = { label: string; run: () => void };
 export const toasts = createStore<{ list: Toast[] }>({ list: [] });
 let n = 0;
 
-export function toast(msg: string, kind: Toast["kind"] = "info") {
+/** With an action it stays until it's pressed or closed. */
+export function toast(msg: string, kind: Toast["kind"] = "info", action?: Action) {
   const id = ++n;
-  toasts.set((s) => ({ list: [...s.list.filter((t) => t.msg !== msg), { id, msg, kind }].slice(-4) }));
-  setTimeout(() => toasts.set((s) => ({ list: s.list.filter((t) => t.id !== id) })), kind === "bad" ? 5200 : 3200);
+  toasts.set((s) => ({ list: [...s.list.filter((t) => t.msg !== msg), { id, msg, kind, action }].slice(-4) }));
+  if (!action) setTimeout(() => dismiss(id), kind === "bad" ? 5200 : 3200);
 }
+export const dismiss = (id: number) => toasts.set((s) => ({ list: s.list.filter((t) => t.id !== id) }));

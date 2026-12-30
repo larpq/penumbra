@@ -1,8 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { bust, cached, pick } from "../api";
 import { auth, logout, REDIRECT_URI } from "../auth";
 import { SWATCHES } from "../colour";
-import { Slider } from "../components/Slider";
+import { Choice, pct, Range, Row } from "../components/Setting";
 import { useLoad } from "../hooks";
 import { SHORTCUTS } from "../keys";
 import { player, setVolume, stopSdk } from "../player";
@@ -10,50 +10,16 @@ import { DEFAULTS, settings, type Settings as S } from "../settings";
 import { cancelSleep, sleep, sleepAfterTrack, sleepIn } from "../sleep";
 import { toast } from "../toast";
 import type { Me } from "../types";
+import { installUpdate, lookForUpdate, update } from "../update";
 import { Icon, Toggle } from "../ui";
 import { GLOBAL_KEYS, mini, toggleMini } from "../window";
 import { nav } from "../nav";
 import { Effects } from "./Effects";
+import { VisualsTab } from "./Visuals";
 
-type Tab = "sound" | "effects" | "playback" | "look" | "window" | "account";
-const TABS: Tab[] = ["sound", "effects", "playback", "look", "window", "account"];
+type Tab = "sound" | "effects" | "visuals" | "playback" | "look" | "window" | "account";
+const TABS: Tab[] = ["sound", "effects", "visuals", "playback", "look", "window", "account"];
 let lastTab: Tab = "sound";
-
-function Row({ label, help, children }: { label: string; help?: ReactNode; children: ReactNode }) {
-  return (
-    <div className="row setting">
-      <div className="grow">
-        <div className="label">{label}</div>
-        {help && <div className="help">{help}</div>}
-      </div>
-      {children}
-    </div>
-  );
-}
-
-/** A segmented choice; the liquid lens glides across it. */
-function Choice<T extends string | number>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
-  return (
-    <div className="seg">
-      {options.map(([v, label]) => (
-        <button key={String(v)} className={v === value ? "on" : ""} onClick={() => onChange(v)}>{label}</button>
-      ))}
-    </div>
-  );
-}
-
-function Range({ value, onChange, format }: { value: number; onChange: (v: number) => void; format: (v: number) => string }) {
-  const [v, setV] = useState(value);
-  useEffect(() => setV(value), [value]);
-  return (
-    <div className="range">
-      <Slider label="value" value={v} onInput={(x) => (setV(x), onChange(x))} onCommit={(x) => (setV(x), onChange(x))} />
-      <span className="range-val">{format(v)}</span>
-    </div>
-  );
-}
-
-const pct = (v: number) => `${Math.round(v * 100)}%`;
 
 export function SettingsPage() {
   const routeTab = nav.use((n) => (n.route.page === "settings" ? n.route.tab : undefined)) as Tab | undefined;
@@ -75,10 +41,11 @@ export function SettingsPage() {
       <div className="tab-body" key={tab}>
         {tab === "sound" && <Sound s={s} set={set} setTab={setTab} />}
         {tab === "effects" && <Effects />}
+        {tab === "visuals" && <VisualsTab />}
         {tab === "playback" && <Playback s={s} set={set} />}
         {tab === "look" && <Look s={s} set={set} />}
         {tab === "window" && <Window s={s} set={set} />}
-        {tab === "account" && <Account />}
+        {tab === "account" && <Account s={s} set={set} />}
       </div>
     </div>
   );
@@ -260,7 +227,33 @@ function Window({ s, set }: P) {
   );
 }
 
-function Account() {
+function Updates({ s, set }: P) {
+  const u = update.use((x) => x);
+  const about = {
+    idle: "new versions come from penumbra's github page.",
+    looking: "looking for a new version…",
+    latest: "you have the latest version.",
+    ready: `${u.next} is downloaded and ready.`,
+    failed: `couldn't look for updates: ${u.error}`,
+  }[u.state];
+  return (
+    <>
+      <h2>updates</h2>
+      <div className="panel rows">
+        <Row label={`penumbra ${u.current}`} help={u.state === "failed" ? <span className="err">{about}</span> : about}>
+          {u.state === "ready"
+            ? <button className="btn sm primary" onClick={installUpdate}><Icon name="refresh" size={14} /> restart now</button>
+            : <button className="btn sm" disabled={u.state === "looking"} onClick={() => lookForUpdate(true)}><Icon name="refresh" size={14} /> check now</button>}
+        </Row>
+        <Row label="update by itself" help="fetches new versions in the background and installs them when you restart or close penumbra.">
+          <Toggle on={s.auto_update} onChange={(v) => set({ auto_update: v })} />
+        </Row>
+      </div>
+    </>
+  );
+}
+
+function Account({ s, set }: P) {
   const clientId = auth.use((x) => x.clientId);
   const me = useLoad(() => cached<Me>("/me", 600_000), [], "/me");
   return (
@@ -274,6 +267,7 @@ function Account() {
           </div>
         </Row>
       </div>
+      <Updates s={s} set={set} />
       <h2>data</h2>
       <div className="panel rows">
         <Row label="clear cache" help="forget cached pages and library so they load fresh from spotify.">

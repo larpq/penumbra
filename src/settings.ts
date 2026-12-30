@@ -1,4 +1,5 @@
 import { createStore } from "./store";
+import type { LookId } from "./visuals/looks";
 
 export type Accent = "album" | "mono" | "ice" | "violet" | "rose" | "mint" | "amber";
 
@@ -18,6 +19,15 @@ export type Settings = {
   tilt: boolean; // now-playing cover tilts toward the cursor
   compact: boolean; // denser track lists
   scale: number; // interface zoom
+  // visuals (src/visuals)
+  look: LookId;
+  last_look: LookId; // what the v key switches back on
+  look_power: number; // 0..1, how hard everything hits
+  feel_beat: boolean; // follow the sound penumbra is playing (windows)
+  beat_delay: number; // ms, for headphones that play late
+  slams: boolean; // the app itself moves on hits
+  flashes: boolean; // bright flashes, off unless asked for
+  live_liquid: boolean; // the heavy one: a real liquid simulation over the app
   // sound
   volume_curve: "linear" | "natural";
   volume_step: number; // 0..1 per shortcut press
@@ -29,6 +39,8 @@ export type Settings = {
   on_top: boolean;
   mini_on_top: boolean;
   global_keys: boolean;
+  // app
+  auto_update: boolean; // fetch new versions in the background
 };
 
 const KEY = "penumbra.settings";
@@ -47,6 +59,14 @@ export const DEFAULTS: Settings = {
   tilt: true,
   compact: false,
   scale: 1,
+  look: "off",
+  last_look: "hexxed",
+  look_power: 0.7,
+  feel_beat: true,
+  beat_delay: 0,
+  slams: true,
+  flashes: false,
+  live_liquid: false,
   volume_curve: "natural",
   volume_step: 0.05,
   take_over: false,
@@ -55,6 +75,7 @@ export const DEFAULTS: Settings = {
   on_top: false,
   mini_on_top: true,
   global_keys: false,
+  auto_update: true,
 };
 
 function load(): Settings {
@@ -84,6 +105,7 @@ export function applySettingsClasses() {
   c.toggle("no-tilt", s.eco || !s.tilt);
   c.toggle("no-drift", s.eco || !s.drift);
   c.toggle("compact", s.compact);
+  root.dataset.look = s.eco ? "off" : s.look;
   root.style.setProperty("--amb", String(0.12 + s.backdrop * 0.5));
 }
 settings.sub(applySettingsClasses);

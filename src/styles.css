@@ -622,3 +622,51 @@ code { font: 12px ui-monospace, "Cascadia Mono", monospace; user-select: text; }
 
 .fx-chip { width: 100%; justify-content: flex-start; padding: 0 12px; }
 .fx-chip.live { color: color-mix(in srgb, var(--tint) 45%, #fff); }
+
+/* ---- Visuals (src/visuals) ----------------------------------------------- */
+/* .rig holds the app and everything stuck to it, so both move together. */
+.fx-under, .rig, .fx-over { position: fixed; inset: 0; }
+.fx-under, .fx-over { pointer-events: none; }
+.rig { z-index: 1; }
+.fx-over { z-index: 60; }
+.fx-under canvas, .fx-over canvas { display: block; width: 100%; height: 100%; animation: fade .6s; }
+/* These looks bring their own backdrop; the cover's colours only shimmer through. */
+:is([data-look="hexxed"], [data-look="blood"], [data-look="bells"]) .ambient { opacity: .4; }
+[data-look="film"] .ambient { opacity: .25; }
+
+/* Writing keeps a dark edge, whatever happens behind it. */
+:is([data-look="hexxed"], [data-look="blood"], [data-look="bells"]) .app { text-shadow: 0 0 9px rgba(0, 0, 0, .8), 0 1px 2px rgba(0, 0, 0, .65); }
+:is([data-look="hexxed"], [data-look="blood"], [data-look="bells"]) :is(h1, .btn.primary, .play) { text-shadow: none; }
+
+/* Big headings dress up with the look. */
+@font-face { font-family: "look hexxed"; src: url("./fonts/manufacturing-consent.woff2") format("woff2"); }
+@font-face { font-family: "look blood"; src: url("./fonts/anton.woff2") format("woff2"); }
+@font-face { font-family: "look bells"; src: url("./fonts/sedgwick-ave-display.woff2") format("woff2"); }
+:is([data-look="hexxed"], [data-look="blood"], [data-look="bells"]) .main h1 { line-height: 1.12; letter-spacing: 0; font-weight: 400; color: transparent; background-clip: text; padding: 0 .12em .08em 0; }
+[data-look="hexxed"] .main h1 { font-family: "look hexxed", serif; font-size: 40px; background-image: linear-gradient(180deg, #fff 30%, #ff5a4d 78%, #a30d0d); filter: drop-shadow(0 0 10px rgba(255, 30, 20, .45)); }
+[data-look="blood"] .main h1 { font-family: "look blood", sans-serif; font-size: 34px; text-transform: uppercase; background-image: linear-gradient(176deg, #7d0309 8%, #e01622 40%, #f4ece6 47%, #cfc4bd); filter: drop-shadow(0 2px 0 rgba(60, 0, 4, .9)) drop-shadow(0 6px 14px rgba(0, 0, 0, .6)); }
+[data-look="bells"] .main h1 { font-family: "look bells", cursive; font-size: 38px; background-image: linear-gradient(180deg, #fff 18%, #9aa79a 40%, #1c241b 50%, #e9ffe0 58%, #8bff5a 84%, #2c7a12); filter: drop-shadow(0 0 1px #7dff4a) drop-shadow(0 0 9px rgba(110, 255, 60, .45)); }
+[data-look] .main .hero h1.hero-title { font-size: 46px; }
+
+/* The film look grades the app and keeps only the part you point at sharp. */
+[data-look="film"] .app { filter: contrast(1.07) saturate(.86) sepia(.1); }
+.fx-focus { position: absolute; inset: 0; backdrop-filter: blur(1.7px); mask-image: radial-gradient(circle at var(--fx, 50%) var(--fy, 50%), transparent 48vmin, #000 105vmin); }
+
+/* ---- Settings: visuals ---------------------------------------------------- */
+.looks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 6px; }
+.look { position: relative; aspect-ratio: 5 / 6; border-radius: 14px; overflow: hidden; background: #0a0a0c; text-align: left; display: grid; align-content: end; padding: 11px 12px; isolation: isolate; box-shadow: inset 0 0 0 1px var(--edge); transition: transform .4s var(--spring), box-shadow .25s; }
+.look:hover { transform: translateY(-3px); }
+.look img { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; transition: transform 1.2s var(--ease); }
+.look:hover img { transform: scale(1.1); }
+.look svg { position: absolute; inset: 0 0 26px; margin: auto; color: var(--dim); }
+.look::before { content: ""; position: absolute; inset: 40% 0 0; z-index: -1; background: linear-gradient(transparent, rgba(0, 0, 0, .86)); }
+.look::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); }
+.look.on::after { box-shadow: inset 0 0 0 2px var(--accent); }
+.look-name { font-weight: 650; }
+.look-about { color: rgba(255, 255, 255, .62); font-size: 11px; line-height: 1.35; }
+.no-motion .look, .no-motion .look img { transition: none; }
+.meter { width: 220px; display: grid; gap: 5px; --hit: 0; }
+.meter i { height: 5px; border-radius: 4px; background: var(--accent); transform-origin: left; transform: scaleX(0); opacity: calc(.45 + .55 * var(--hit)); }
+.toast .grow { flex: 1; }
+.toast-x { color: var(--dim); display: grid; place-items: center; width: 22px; height: 22px; border-radius: 8px; }
+.toast-x:hover { color: var(--text); background: rgba(255, 255, 255, .08); }
