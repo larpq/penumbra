@@ -23,7 +23,7 @@ vec4 done(vec3 c, vec2 u);
 /** to screen colours: blacks stay black, bright light keeps its colour */
 vec3 screen(vec3 c) { c = max(c, 0.); float m = max(max(c.r, c.g), c.b); return pow(c * (m / (m + .022)) / (1. + m * .55), vec3(1. / 2.2)); }
 vec4 done(vec3 c, vec2 u) {
-  c *= (1. - .72 * texture(uQuiet, u).r) * (.35 + .65 * uPower);
+  c *= (1. - .8 * texture(uQuiet, u).r) * (.35 + .65 * uPower);
   return vec4(screen(c), mix(.86, .97, smoothstep(.2, .9, length((u - .5) * vec2(1.1, 1.)))) * (.5 + .5 * uPower));
 }
 `;

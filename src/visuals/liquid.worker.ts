@@ -22,7 +22,7 @@ onmessage = (e: MessageEvent<Order>) => {
   if (o.size) f = new Flip(...o.size);
   if (!f) return;
   if (o.boxes) f.solids(o.boxes);
-  for (const p of o.pour) for (let i = 0; i < p.n; i++) f.add(p.x + Math.random() * p.w, p.y - Math.random() * 20, p.vx + (Math.random() - 0.5) * 90, p.vy * (0.75 + Math.random() * 0.4));
+  for (const p of o.pour) for (let i = 0; i < p.n; i++) f.add(p.x + Math.random() * p.w, p.y - Math.random() * Math.max(20, Math.abs(p.vy) * o.dt * 1.2), p.vx + (Math.random() - 0.5) * 90, p.vy * (0.75 + Math.random() * 0.4));
   for (const b of o.blow) f.blow(b.x, b.y, b.r, b.vx, b.vy);
   if (o.shove[0] || o.shove[1]) f.shove(...o.shove);
   if (o.drain) f.drain(o.drain);

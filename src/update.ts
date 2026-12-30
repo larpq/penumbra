@@ -54,5 +54,5 @@ export async function greet() {
   if (!now || last === now) return;
   localStorage.setItem(LAST, now);
   if (last) toast(`updated to ${now}`, "good", { label: "what's new", run: () => openExternal(`${RELEASES}/tag/v${now}`) });
-  else toast("new: visuals that hit with the music", "good", { label: "pick a look", run: () => goTop({ page: "settings", tab: "visuals" }) });
+  else if (settings.get().look === "off") toast("new: visuals that hit with the music", "good", { label: "pick a look", run: () => goTop({ page: "settings", tab: "visuals" }) });
 }

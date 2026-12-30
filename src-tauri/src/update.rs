@@ -56,11 +56,27 @@ pub fn update_install(app: AppHandle, waiting: State<'_, Waiting>) -> Result<(),
 /// The app is closing: install what is waiting and leave it closed.
 pub fn install_on_exit(app: &AppHandle) {
     // An .msi asks for admin rights, which nobody expects after closing a window.
-    if !matches!(bundle_type(), Some(BundleType::Nsis)) {
+    if !matches!(bundle_type(), Some(BundleType::Nsis)) || shutting_down() {
         return;
     }
     let ready = app.state::<Waiting>().0.lock().unwrap().take();
     if let Some(r) = ready.filter(|r| r.on_exit) {
         let _ = r.update.restart_after_install(false).install(&r.file);
     }
+}
+
+/// Windows itself is closing: it would cut the installer off halfway.
+#[cfg(windows)]
+fn shutting_down() -> bool {
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetSystemMetrics(index: i32) -> i32;
+    }
+    const SM_SHUTTINGDOWN: i32 = 0x2000;
+    unsafe { GetSystemMetrics(SM_SHUTTINGDOWN) != 0 }
+}
+
+#[cfg(not(windows))]
+fn shutting_down() -> bool {
+    false
 }

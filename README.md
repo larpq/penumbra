@@ -9,12 +9,15 @@ with umbra's liquid glass dock, pointer effects and glass system.
 - library: playlists, saved albums, liked songs, followed artists
 - queue
 - album, playlist and artist pages
-- settings in five tabs:
+- **visuals** that hit with the music: seals, blood, chrome bells or night lights, behind the app and on it. see "visuals" below
+- updates itself. see "updates" below
+- settings in six tabs:
   - **sound:** volume, volume curve (natural / linear), volume step, sleep timer (15–60 min or end of song)
+  - **visuals:** the look, how hard it hits, bright flashes, live liquid, feeling the beat
   - **playback:** take over on launch, seek step, refresh rate (live / balanced / saver)
   - **look:** low-usage mode, accent (album, monochrome or a fixed colour), colour strength, liquid glass (off = flat oled), animations, dock magnify, magnetic buttons, cursor glow, cover tilt, backdrop on/off, intensity and drift, interface scale, compact lists
   - **window:** mini player (ctrl m), always on top, global hotkeys (media keys, ctrl alt space / arrows) that work in the background
-  - **account:** sign out, clear cache, reset settings
+  - **account:** sign out, updates, clear cache, reset settings
 - effects (windows): 10-band eq, bass boost, reverb, stereo width and presets, applied through equalizer apo while spotify keeps playing, so plays still count on spotify and last.fm. see "effects" below
 - effects: the dock and glows take the colours of the current cover, a cover that tilts toward the cursor with a moving glare, a morphing play/pause icon with a ripple, a slowly drifting backdrop
 - keyboard shortcuts (see below)
@@ -65,6 +68,51 @@ notes
 - speed, pitch and "slowed + reverb" aren't possible: spotify controls playback speed.
 - macos/linux: the tab shows as unsupported for now (eqmac / easyeffects could be added the same way).
 
+## visuals
+
+settings → visuals, or press `v`. they're off until you pick a look:
+
+- **hexxed:** a carved seal and an eye behind the app, claw marks, cracks and running blood on it
+- **blood:** a room of crumpled foil with lasers, and everything bleeds
+- **bells:** chrome bells in a green storm, and liquid chrome instead of blood
+- **film:** night lights, light leaks and grain, sharp only around the cursor
+
+you can set how strong it gets, whether hits knock the whole app around, and whether the biggest ones flash.
+**live liquid** simulates thousands of drops that pour over the app and slosh around. it's super heavy, so it
+has its own switch and starts off. covers always stay clean and writing keeps a calm spot behind it.
+low-usage mode turns all of it off.
+
+### feeling the beat
+
+on windows (10 version 2004 or newer) penumbra listens to its own sound output, not to other programs, and
+turns it into a handful of numbers: how loud the bass, middle and treble are, and whether that was a kick, a
+clap or a drop. the sound itself is thrown away right there. nothing is recorded, saved or sent.
+on other systems, or when the music plays on another device, a slow heartbeat takes over.
+
+**spotify's rules:** its [developer policy](https://developer.spotify.com/policy) doesn't allow analysing its
+music or syncing it with visuals. that part is one switch, "feel the beat". with it off, penumbra doesn't
+listen to anything.
+
+## updates
+
+penumbra looks at its github releases shortly after it opens and every six hours. a new version is downloaded
+in the background and installed when you press "restart now" or close the app. settings → account shows the
+version, checks on demand and switches this off. 0.1.0 couldn't do this yet, so 0.2.0 has to be installed by
+hand once.
+
+### releasing a new version
+
+updates are signed, and installed copies only accept files signed with the key they know.
+
+1. once: add the private key as a repository secret named `TAURI_SIGNING_PRIVATE_KEY` (github → settings →
+   secrets and variables → actions). keep a copy somewhere safe and never commit it. if it gets lost, installed
+   copies can't update any more and everyone has to install by hand again.
+2. raise the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` and push to
+   main. the release workflow builds, signs and publishes it, and installed copies find it on their own.
+
+to try a branch before that, open its run of the check workflow (actions → check) and download
+"penumbra-setup". it's a beta of the version in the branch, so it moves on to the real one by itself.
+
 ## playback notes
 
 - **premium:** spotify only allows premium accounts to play or control music through its apis. with a free account, browsing and search still work and penumbra tells you why play does nothing.
@@ -78,7 +126,8 @@ notes
 
 - **real blur only where it shows.** only the dock, menus and toasts use `backdrop-filter`. everything else sits on the already-blurred backdrop, so it uses tinted fills that look the same and cost nothing to scroll.
 - **the backdrop is blurred once per song**, into a 72×48 canvas the gpu stretches to the window. no live css blur.
-- **nothing ticks every frame in js.** the seek bar is one css transition per track or seek, and the clock updates once a second.
+- **visuals cost nothing until you pick a look.** their code, shaders and pictures load only then. once they run, they draw every frame on the graphics card, so they're the one thing here that isn't light.
+- **without visuals, nothing ticks every frame in js.** the seek bar is one css transition per track or seek, and the clock updates once a second.
 - **pointer effects run at most once per frame**, and the cursor spotlight is a non-inherited css property, so moving over a long track list doesn't restyle every row.
 - **off-screen track rows skip layout and paint** (`content-visibility`).
 - effects animate only transform, opacity or one colour.
@@ -104,6 +153,7 @@ spotify changed what development-mode apps can do in 2026. penumbra is written a
 | → / ← | seek 5 s |
 | m / s / r | mute / shuffle / repeat |
 | ctrl k or / | search |
+| v | visuals on / off |
 | alt ← or backspace | back |
 
 media keys work while the window is focused, and the sdk hands track info to the system media controls.
@@ -119,10 +169,16 @@ src/
   api.ts          web api client (refresh, retries, quota and premium detection, cache)
   player.ts       web playback sdk + spotify connect remote, polling, commands
   keys.ts         shortcuts
+  update.ts       when to look for a new version, and telling you about it
+  visuals/        engine.ts runs a look: back.ts draws behind the app, front.ts on it, beat.ts follows the music
+  fonts/          the headings of the looks (sil open font license)
   components/     now-playing stage, seek / volume sliders, tiles, track list
   pages/          home, search, library, album, playlist, artist, queue, settings, sign-in
 src-tauri/
   src/lib.rs      the window + a one-shot 127.0.0.1 listener for the oauth redirect
+  src/apo.rs      writes the effects for equalizer apo
+  src/listen.rs   penumbra's own sound output (windows), and src/beat.rs finds the hits in it
+  src/update.rs   finds, downloads and installs new versions
 ```
 
 sign-in tokens are kept in the webview's local storage on your machine.

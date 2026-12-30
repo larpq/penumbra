@@ -106,10 +106,11 @@ void main() {
   over(o, vec3(0), (1. - exp(-s * .55)) * .55 * (1. - m.r));
   if (h > .03) {
     vec2 g = vec2(r.r - l.r, t.r - d.r) / 2.3;
-    vec3 n = normalize(vec3(-g * 1.5, 1.));
+    vec3 n = normalize(vec3(-g * mix(1.5, .9, uMetal), 1.));
     float fp = length(fwidth(n.xy));
     float k = smoothstep(.10, .62, h) * (1. - m.r);
-    vec4 b = wet(n, h * .62, 1., fp * .5, uDeep, uThin, uMetal, uTint, uKick * .8);
+    float live = uLive > 0. ? smoothstep(.2, 1.2, pool(u) / uPx) : 0.;
+    vec4 b = wet(n, h * .62, 1., fp * .5, uDeep, uThin, uMetal * (1. + .92 * live), uTint, uKick * .8);
     over(o, b.rgb, k * mix(b.a, b.a * .62, m.g));
   }
 

@@ -97,7 +97,7 @@ void main() {
     a = 1.;
   }
   a = max(a, smoothstep(px, 0., low));
-  c *= dim * (1. - .6 * texture(uQuiet, vU).r) * (.35 + .65 * uPower);
+  c *= dim * (1. - .88 * texture(uQuiet, vU).r) * (.35 + .65 * uPower);
   float m = max(max(c.r, c.g), c.b); c = pow(c * (m / (m + .012)) / (1. + m * .5), vec3(1. / 2.2));
   o = vec4(c, a * .96);
 }`;
