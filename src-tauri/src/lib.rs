@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use tauri_plugin_opener::OpenerExt;
 
 mod apo;
+#[cfg_attr(not(windows), allow(dead_code))] // its only listener so far is on windows
 mod beat;
 mod listen;
 mod update;
