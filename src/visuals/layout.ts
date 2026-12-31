@@ -6,7 +6,7 @@ export const NONE: Rect = { x: 0, y: 0, w: 0, h: 0, r: [0, 0, 0, 0] };
 export function measure(rig: HTMLElement) {
   const was = rig.style.transform;
   rig.style.transform = "none";
-  const main = one(rig, ".main");
+  const main = one(rig, ".main, .connect");
   const inView = (r: Rect) => r.w > 0 && r.y < innerHeight + 40 && r.y + r.h > -40 && r.x < innerWidth && r.x + r.w > 0;
   /** what scrolls is cut off at the edge of its container */
   const clip = (r: Rect, el: Element): Rect => {
@@ -35,9 +35,9 @@ export function measure(rig: HTMLElement) {
     main,
     stage: one(rig, ".stage"),
     dock: one(rig, ".dock-blur"),
-    covers: all(".stage-art, .hero-icon, .tile .art, .track-cover, .look", 60),
+    covers: all(".stage-art, .hero-icon, .tile .art, .track-cover, .look, .connect-card", 60),
     panels: all(".hero, .main .panel, .main .toolbar", 10),
-    text: all(".main h1, .main .sub, .main h2, .tile .name, .tile .meta, .row .title, .row .hint, .track-album, .track-dur, .stage-title, .stage-artist, .seek-times, .setting .grow > *, .page-head .seg, .look > span, .pad, .search, .empty, .chip, .band-val, .band-hz, .transport, .volume, .device", 160, words),
+    text: all(".main h1, .main .sub, .main h2, .tile .name, .tile .meta, .row .title, .row .hint, .track-album, .track-dur, .stage-title, .stage-artist, .seek-times, .setting .grow > *, .page-head .seg, .look > span, .pad, .search, .empty, .chip, .band-val, .band-hz, kbd, .transport, .volume, .device, .connect-card > *", 160, words),
   };
   rig.style.transform = was;
   return { ...found, art };

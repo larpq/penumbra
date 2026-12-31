@@ -346,8 +346,7 @@ export class Front {
       if (d > 0) this.crack(stage.x + rnd(0, stage.w), stage.y + stage.h * rnd(0.62, 0.95), 1.1);
       if (k > 0) {
         const big = Math.min(c.w, c.h);
-        const x = main.x + main.w * rnd(0.3, 0.7);
-        const y = main.y + main.h * rnd(0.3, 0.6);
+        const { x, y } = this.clear(c, 170, () => ({ x: main.x + main.w * rnd(0.25, 0.75), y: main.y + main.h * rnd(0.25, 0.65) }));
         this.crowns.add(x, y, big * rnd(0.52, 0.64) * (0.6 + 0.4 * k));
         this.splash(x, y, 1.1 * k, 0, 6);
         for (let i = 0; i < 2; i++) {
@@ -386,13 +385,18 @@ export class Front {
     else this.drip(x, bottomAt(p, x), r * 0.9, inMain);
   }
 
-  /** A point on an edge, and the way out from it. Away from writing if it can be helped. */
+  /** A point on an edge, and the way out from it. */
   private edge(c: Scene) {
-    let best = this.anyEdge(c);
-    const mess = (p: { x: number; y: number }) => hidden(p.x - 80, p.y - 70, 160, 140, c.text.map((r) => ({ ...r, k: 1 })));
+    return this.clear(c, 80, () => this.anyEdge(c));
+  }
+  /** The best of a few spots: away from writing if it can be helped. */
+  private clear<P extends { x: number; y: number }>(c: Scene, r: number, any: () => P) {
+    const text = c.text.map((t) => ({ ...t, k: 1 }));
+    const mess = (p: P) => hidden(p.x - r, p.y - r, r * 2, r * 2, text);
+    let best = any();
     let least = mess(best);
     for (let i = 0; i < 6 && least > 0.02; i++) {
-      const p = this.anyEdge(c);
+      const p = any();
       const m = mess(p);
       if (m < least) (least = m), (best = p);
     }

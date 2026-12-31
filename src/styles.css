@@ -396,7 +396,7 @@ code { font: 12px ui-monospace, "Cascadia Mono", monospace; user-select: text; }
 .top-result .play-fab { right: 18px; bottom: 18px; }
 
 /* ---- Sign-in -------------------------------------------------------------- */
-.connect { display: grid; place-items: center; padding: 20px; overflow-y: auto; }
+.connect { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 20px; overflow-y: auto; }
 .connect-card { width: 440px; max-width: 100%; border-radius: 26px; padding: 30px; display: grid; gap: 14px; justify-items: start; animation: modalIn .5s var(--spring); }
 .connect-card .btn.primary { width: 100%; }
 .field { display: grid; gap: 6px; width: 100%; font-size: 12px; color: var(--dim); }

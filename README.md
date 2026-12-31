@@ -9,7 +9,7 @@ with umbra's liquid glass dock, pointer effects and glass system.
 - library: playlists, saved albums, liked songs, followed artists
 - queue
 - album, playlist and artist pages
-- **visuals** that hit with the music: seals, blood, chrome bells or night lights, behind the app and on it. see "visuals" below
+- **visuals** that hit with the music: a cursed star, blood, chrome bells or the fur of a beast, behind the app and on it. see "visuals" below
 - updates itself. see "updates" below
 - settings in six tabs:
   - **sound:** volume, volume curve (natural / linear), volume step, sleep timer (15–60 min or end of song)
@@ -82,8 +82,8 @@ any colour you pick, from white to black ink.
 
 you can set how strong it gets, whether hits knock the whole app around, and whether the biggest ones flash.
 **live liquid** simulates thousands of drops that pour over the app and slosh around. it's super heavy, so it
-has its own switch and starts off. covers always stay clean and writing keeps a calm spot behind it.
-low-usage mode turns all of it off.
+has its own switch and starts off. covers stay clean (only the beast's fur hangs a little way over them) and
+writing keeps a calm spot behind it. low-usage mode turns all of it off.
 
 ### feeling the beat
 

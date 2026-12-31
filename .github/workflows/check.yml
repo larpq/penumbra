@@ -2,7 +2,8 @@ name: check
 
 # Tests a branch on Windows and leaves an installer to try, without releasing
 # anything: open the run in the Actions tab and download "penumbra-setup".
-# It's marked as a beta, so once the real version is out it updates itself to it.
+# It's marked as a beta with the number of the run, so a newer try installs over
+# an older one, and once the real version is out it updates itself to it.
 on:
   workflow_dispatch:
   push:
@@ -49,7 +50,7 @@ jobs:
       - run: npm ci
       - name: mark it as a beta
         shell: bash
-        run: echo "{\"version\":\"$(node -p 'require("./package.json").version')-beta\"}" > beta.json
+        run: echo "{\"version\":\"$(node -p 'require("./package.json").version')-beta.${{ github.run_number }}\"}" > beta.json
       - run: npx tauri build --bundles nsis --config beta.json
       - uses: actions/upload-artifact@v4
         with:
