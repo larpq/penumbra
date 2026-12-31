@@ -3,7 +3,7 @@ import { beat, type Hit } from "./beat";
 import { Crowns } from "./crown";
 import { Fur } from "./fur";
 import type { Liquid } from "./liquid";
-import { hidden } from "./place";
+import { blocks, clearest } from "./place";
 import { bottomAt, clamp, pick, rnd, sideAt, topAt, wob, type Rect, type Scene } from "./scene";
 import { WET } from "./wet";
 import { sheet } from "./worlds/beast";
@@ -157,7 +157,26 @@ type Run = { x: number; y: number; r: number; v: number; seed: number; scrolls: 
 type Drip = { x: number; y: number; r: number; len: number; max: number; v: number; loose: boolean; scrolls: boolean };
 type Fly = { x: number; y: number; vx: number; vy: number; r: number; t: number; end: number; near: number };
 type Line = { x0: number; y0: number; x1: number; y1: number; r0: number; r1: number; at: number; heat: number };
+type Swipe = { x: number; y: number; len: number; a: number };
 type Spark = { x: number; y: number; vx: number; vy: number; r: number; t: number; end: number };
+
+const words = (c: Scene) => c.text.map((t) => ({ ...t, k: 1 }));
+/** Somewhere on the outline of `p`, and the way out from there. */
+const rim = (p: Rect) => {
+  const right = rnd() < 0.5;
+  if (rnd() < 0.5) {
+    const y = p.y + rnd(0.1, 0.9) * p.h;
+    return { x: sideAt(p, y, right), y, a: right ? 0 : Math.PI };
+  }
+  const x = p.x + rnd(0.1, 0.9) * p.w;
+  return { x, y: right ? topAt(p, x) : bottomAt(p, x), a: right ? -Math.PI / 2 : Math.PI / 2 };
+};
+/** Where the four cuts of a claw go. */
+const cuts = ({ x, y, len, a }: Swipe) => {
+  const out: { x: number; y: number }[] = [];
+  for (const off of [-40, -6, 28, 62]) for (let s = -0.46 * len; s < 0.46 * len; s += 40) out.push({ x: x - Math.sin(a) * off + Math.cos(a) * s, y: y + Math.cos(a) * off + Math.sin(a) * s });
+  return out;
+};
 
 export class Front {
   readonly gl: GL;
@@ -277,7 +296,7 @@ export class Front {
   }
 
   /** Four long cuts that open one after another and bleed. */
-  claw(x: number, y: number, len: number, a: number) {
+  claw({ x, y, len, a }: Swipe) {
     const nx = -Math.sin(a);
     const ny = Math.cos(a);
     for (let k = 0; k < 4; k++) {
@@ -342,11 +361,16 @@ export class Front {
     }
     if (what === "drop") {
       const { main, stage } = c;
-      if (d > 0) this.claw(main.x + main.w * rnd(0.3, 0.7), main.y + main.h * rnd(0.32, 0.6), rnd(380, 560), rnd(0.9, 1.25) + (rnd() < 0.5 ? 0 : Math.PI / 2 - 0.4));
-      if (d > 0) this.crack(stage.x + rnd(0, stage.w), stage.y + stage.h * rnd(0.62, 0.95), 1.1);
+      const some = (x0: number, x1: number, y0: number, y1: number) => ({ x: main.x + main.w * rnd(x0, x1), y: main.y + main.h * rnd(y0, y1) });
+      if (d > 0) {
+        // between the covers and the writing, as far as there is room
+        this.claw(clearest(blocks(c), 9, () => ({ ...some(0.16, 0.84, 0.25, 0.75), len: rnd(320, 560), a: rnd(0.9, 1.25) + (rnd() < 0.5 ? 0 : Math.PI / 2 - 0.4) }), cuts, 40));
+        const p = clearest(words(c), 70, () => rim(stage), (q) => [q], 12);
+        this.crack(p.x, p.y, 1.1);
+      }
       if (k > 0) {
         const big = Math.min(c.w, c.h);
-        const { x, y } = this.clear(c, 170, () => ({ x: main.x + main.w * rnd(0.25, 0.75), y: main.y + main.h * rnd(0.25, 0.65) }));
+        const { x, y } = clearest(words(c), 170, () => some(0.25, 0.75, 0.25, 0.65), (q) => [q]);
         this.crowns.add(x, y, big * rnd(0.52, 0.64) * (0.6 + 0.4 * k));
         this.splash(x, y, 1.1 * k, 0, 6);
         for (let i = 0; i < 2; i++) {
@@ -385,32 +409,10 @@ export class Front {
     else this.drip(x, bottomAt(p, x), r * 0.9, inMain);
   }
 
-  /** A point on an edge, and the way out from it. */
+  /** A point on an edge, away from writing if it can be helped. */
   private edge(c: Scene) {
-    return this.clear(c, 80, () => this.anyEdge(c));
-  }
-  /** The best of a few spots: away from writing if it can be helped. */
-  private clear<P extends { x: number; y: number }>(c: Scene, r: number, any: () => P) {
-    const text = c.text.map((t) => ({ ...t, k: 1 }));
-    const mess = (p: P) => hidden(p.x - r, p.y - r, r * 2, r * 2, text);
-    let best = any();
-    let least = mess(best);
-    for (let i = 0; i < 6 && least > 0.02; i++) {
-      const p = any();
-      const m = mess(p);
-      if (m < least) (least = m), (best = p);
-    }
-    return best;
-  }
-  private anyEdge(c: Scene) {
-    const p = pick([...c.covers.slice(0, 14), ...c.panels, c.stage].filter((q) => q.w > 60 && q.y < c.h - 20 && q.y + q.h > 60)) ?? c.main;
-    const right = rnd() < 0.5;
-    if (rnd() < 0.5) {
-      const y = p.y + rnd(0.1, 0.9) * p.h;
-      return { x: sideAt(p, y, right), y, a: right ? 0 : Math.PI };
-    }
-    const x = p.x + rnd(0.1, 0.9) * p.w;
-    return { x, y: right ? topAt(p, x) : bottomAt(p, x), a: right ? -Math.PI / 2 : Math.PI / 2 };
+    const some = [...c.covers.slice(0, 14), ...c.panels, c.stage].filter((q) => q.w > 60 && q.y < c.h - 20 && q.y + q.h > 60);
+    return clearest(words(c), 80, () => rim(pick(some) ?? c.main), (p) => [p]);
   }
 
   // ---- every frame ---------------------------------------------------------

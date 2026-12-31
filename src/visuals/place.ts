@@ -21,6 +21,17 @@ export function hidden(x: number, y: number, w: number, h: number, list: Block[]
   return sum / (w * h);
 }
 
+/** The best of a few tries: the one whose spots, each `r` big, get in the way the least. */
+export function clearest<P>(list: Block[], r: number, any: () => P, spots: (p: P) => { x: number; y: number }[], tries = 7) {
+  let best = any();
+  let least = Infinity;
+  for (let i = 0, p = best; i < tries && least > 0.02; i++, p = any()) {
+    const m = spots(p).reduce((s, q) => s + hidden(q.x - r, q.y - r, r * 2, r * 2, list), 0);
+    if (m < least) (least = m), (best = p);
+  }
+  return best;
+}
+
 /** Changes when the page does, not while it scrolls. */
 export const pageKey = (c: Scene) => `${c.w}x${c.h},${c.main.w | 0},${c.stage.x | 0},${c.covers.length},${c.text.length},${c.panels.length},${firstRow(c.covers)}`;
 const firstRow = (l: Rect[]) => (l.length ? `${l[0].x | 0},${l[0].w | 0}` : "");

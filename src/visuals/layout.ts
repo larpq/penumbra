@@ -37,7 +37,8 @@ export function measure(rig: HTMLElement) {
     dock: one(rig, ".dock-blur"),
     covers: all(".stage-art, .hero-icon, .tile .art, .track-cover, .look, .connect-card", 60),
     panels: all(".hero, .main .panel, .main .toolbar", 10),
-    text: all(".main h1, .main .sub, .main h2, .tile .name, .tile .meta, .row .title, .row .hint, .track-album, .track-dur, .stage-title, .stage-artist, .seek-times, .setting .grow > *, .page-head .seg, .look > span, .pad, .search, .empty, .chip, .band-val, .band-hz, kbd, .transport, .volume, .device, .connect-card > *", 160, words),
+    // writing, and what is there to press
+    text: all(".main h1, .main .sub, .main h2, .tile .name, .tile .meta, .row .title, .row .hint, .track-album, .track-dur, .top-name, .stage-title, .stage-artist, .seek-times, .setting > .grow > *, .setting > :not(.grow), .main .btn, .main .input, .seg, .look > span, .pad, .search, .empty, .chip, .band-val, .band-hz, kbd, .transport, .volume, .device, .notice, .upnext-head, .upnext-row .grow > *, .connect-card > *", 200, words),
   };
   rig.style.transform = was;
   return { ...found, art };
