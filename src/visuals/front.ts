@@ -3,7 +3,7 @@ import { beat, type Hit } from "./beat";
 import { Crowns } from "./crown";
 import { Fur } from "./fur";
 import type { Liquid } from "./liquid";
-import { blocks, clearest } from "./place";
+import { clearest } from "./place";
 import { bottomAt, clamp, pick, rnd, sideAt, topAt, wob, type Rect, type Scene } from "./scene";
 import { WET } from "./wet";
 import { sheet } from "./worlds/beast";
@@ -160,7 +160,7 @@ type Line = { x0: number; y0: number; x1: number; y1: number; r0: number; r1: nu
 type Swipe = { x: number; y: number; len: number; a: number };
 type Spark = { x: number; y: number; vx: number; vy: number; r: number; t: number; end: number };
 
-const words = (c: Scene) => c.text.map((t) => ({ ...t, k: 1 }));
+const words = (c: Scene, k = 1) => c.text.map((t) => ({ ...t, k }));
 /** Somewhere on the outline of `p`, and the way out from there. */
 const rim = (p: Rect) => {
   const right = rnd() < 0.5;
@@ -363,8 +363,10 @@ export class Front {
       const { main, stage } = c;
       const some = (x0: number, x1: number, y0: number, y1: number) => ({ x: main.x + main.w * rnd(x0, x1), y: main.y + main.h * rnd(y0, y1) });
       if (d > 0) {
-        // between the covers and the writing, as far as there is room
-        this.claw(clearest(blocks(c), 9, () => ({ ...some(0.16, 0.84, 0.25, 0.75), len: rnd(320, 560), a: rnd(0.9, 1.25) + (rnd() < 0.5 ? 0 : Math.PI / 2 - 0.4) }), cuts, 40));
+        // between the covers and the writing: where there is little room, small ones win. They don't show on covers, so better there than on words
+        const full = [...words(c, 3), ...[...c.covers, c.dock].map((r) => ({ ...r, k: 0.6 }))];
+        const swipe = () => ({ ...some(0.14, 0.86, 0.22, 0.82), len: rnd(220, 560), a: rnd(0.9, 1.25) + (rnd() < 0.5 ? 0 : Math.PI / 2 - 0.4) });
+        if (c.look.damage > 0.5) this.claw(clearest(full, 9, swipe, cuts, 60));
         const p = clearest(words(c), 70, () => rim(stage), (q) => [q], 12);
         this.crack(p.x, p.y, 1.1);
       }
