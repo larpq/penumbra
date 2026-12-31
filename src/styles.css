@@ -512,6 +512,8 @@ code { font: 12px ui-monospace, "Cascadia Mono", monospace; user-select: text; }
    greyscale cover (or album colour off) it falls back to umbra's greys. */
 @property --tint-deep { syntax: "<color>"; inherits: true; initial-value: hsl(240 4% 7%); }
 :root { transition: --tint 1.4s var(--ease), --tint-deep 1.4s var(--ease); }
+/* a colour under your finger has to follow it */
+:root:has(:is(.pad, .range):active, .pad:focus-visible) { transition-duration: .12s; }
 .dock-fill { fill: color-mix(in srgb, var(--tint-deep) 68%, transparent); }
 .dock-blur { box-shadow: 0 12px 34px rgba(0, 0, 0, .55), 0 0 46px -12px color-mix(in srgb, var(--tint) 55%, transparent); }
 .rim-top { stop-color: color-mix(in srgb, var(--tint) 45%, rgba(255, 255, 255, .5)); stop-opacity: .7; }
