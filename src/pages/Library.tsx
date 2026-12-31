@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, cached, errText, pick } from "../api";
-import { Grid, SkeletonTiles, Tile } from "../components/Tile";
+import { blanks, Grid, Tile } from "../components/Tile";
 import { TrackList } from "../components/TrackList";
 import { go, nav, type LibTab } from "../nav";
 import { playContext, playUris } from "../player";
@@ -72,7 +72,7 @@ export function Library() {
       </div>
 
       {err && <p className="err">{err}</p>}
-      {!items && !err && (tab === "songs" ? <div className="mt"><Spinner /></div> : <SkeletonTiles n={6} />)}
+      {!items && !err && (tab === "songs" ? <div className="mt"><Spinner /></div> : <Grid>{blanks}</Grid>)}
       {items && items.length === 0 && <Empty>nothing here yet.</Empty>}
 
       {items && tab === "playlists" && (

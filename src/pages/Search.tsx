@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, errText, pick } from "../api";
-import { Grid, Rail, Tile } from "../components/Tile";
+import { Grid, Shelf, Tile } from "../components/Tile";
 import { TrackList } from "../components/TrackList";
 import { go } from "../nav";
 import { playContext, playUris } from "../player";
@@ -122,9 +122,9 @@ export function Search() {
               )}
             </div>
           )}
-          {artists.length > 0 && <><h2>artists</h2><Rail>{artistTiles}</Rail></>}
-          {albums.length > 0 && <><h2>albums</h2><Rail>{albumTiles}</Rail></>}
-          {playlists.length > 0 && <><h2>playlists</h2><Rail>{playlistTiles}</Rail></>}
+          {artists.length > 0 && <Shelf title="artists">{artistTiles}</Shelf>}
+          {albums.length > 0 && <Shelf title="albums">{albumTiles}</Shelf>}
+          {playlists.length > 0 && <Shelf title="playlists">{playlistTiles}</Shelf>}
         </>
       )}
       {res && kind === "track" && tracks.length > 0 && <div className="mt"><TrackList tracks={tracks} onPlay={playTracks} />{moreBtn("tracks")}</div>}

@@ -45,17 +45,17 @@ const EMBER_F = `
 in vec2 vC; flat in vec4 vB; uniform vec3 uTint, uHot; out vec4 o;
 void main() { float r = length(vC), k = smoothstep(1., vB.y, r) * vB.x; vec3 c = mix(uTint, mix(uHot, vec3(1.), .5), vB.z) * k; o = vec4(pow(c, vec3(1. / 2.2)) * step(r, 1.), 0); }`;
 
-/** Soft shadows behind words and buttons, as round as they are. a: the box, b: its corners. */
+/** Where writing is, with a wide soft edge as round as it is. a: the box, b: its corners. */
 const SOFT = `
 layout(location=0) in vec4 a; layout(location=1) in vec4 b; uniform vec2 uSize; out vec2 vP; flat out vec4 vA, vB;
-void main() { vA = a; vB = b; vP = mix(a.xy - 36., a.zw + 36., vec2(gl_VertexID & 1, gl_VertexID >> 1)); gl_Position = vec4((vP / uSize * 2. - 1.) * vec2(1, -1), 0, 1); }`;
+void main() { vA = a; vB = b; vP = mix(a.xy - 64., a.zw + 64., vec2(gl_VertexID & 1, gl_VertexID >> 1)); gl_Position = vec4((vP / uSize * 2. - 1.) * vec2(1, -1), 0, 1); }`;
 const SOFT_F = `
 in vec2 vP; flat in vec4 vA, vB; out vec4 o;
 void main() {
   vec2 c = (vA.xy + vA.zw) * .5, h = (vA.zw - vA.xy) * .5, d = vP - c;
   float r = d.y < 0. ? (d.x < 0. ? vB.x : vB.y) : d.x < 0. ? vB.w : vB.z; vec2 q = abs(d) - h + r;
   float far = max(length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r + 2., 0.);
-  o = vec4(exp(-far * far / 230.));
+  o = vec4(exp(-far * far / 700.));
 }`;
 
 type Ember = { x: number; y: number; z: number; vx: number; seed: number };

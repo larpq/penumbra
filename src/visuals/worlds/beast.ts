@@ -1,5 +1,5 @@
 import { Fur } from "../fur";
-import { fullscreen, NOISE, Program, Quads, type GL, type Value } from "../gl";
+import { fullscreen, HUSH, NOISE, Program, Quads, type GL, type Value } from "../gl";
 import { beat, type Hit } from "../beat";
 import { blocks, hidden, type Block } from "../place";
 import type { Part } from "../parts";
@@ -29,7 +29,7 @@ void main() {
 }`;
 const EYE = `
 in vec2 vP, vU; flat in vec4 vA, vB; uniform sampler2D uQuiet; uniform vec3 uTint, uHot; uniform float uLow, uKick, uDrop, uPower; out vec4 o;
-${NOISE}
+${NOISE}${HUSH}
 float lamp(vec2 p, vec2 c, vec2 s, float e) { vec2 d = abs(p - c) - s; return smoothstep(e, -e, length(max(d, 0.)) + min(max(d.x, d.y), 0.) - .012); }
 void main() {
   vec2 p = vP; float open = vA.w, px = 1.2 / vA.z, seed = vB.w;
@@ -63,7 +63,7 @@ void main() {
     e += vec3(.9) * .22 * exp(-pow((lo - p.y - .022) * 70., 2.)) * (.4 + .6 * noise(vec2(p.x * 22., seed * 9.)));
     c = mix(c, e, m); a = max(a, m);
   }
-  c *= (1. - .72 * texture(uQuiet, vU).r) * (.4 + .6 * uPower);
+  c = hush(c * (.4 + .6 * uPower), .8 * texture(uQuiet, vU).r);
   float k = max(max(c.r, c.g), c.b); c = pow(c * (k / (k + .010)) / (1. + k * .55), vec3(1. / 2.2));
   o = vec4(c * max(m, skin), a * smoothstep(1.35, 1.1, abs(p.x)) * smoothstep(.95, .75, abs(p.y)));
 }`;

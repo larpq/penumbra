@@ -6,7 +6,7 @@
 // All work happens at most once per frame, from the latest pointer event,
 // and the lens only re-measures when the hovered item changes.
 
-const SPOT = ".glass, .panel, .btn, .input, .seg, .chip, .status-pill, .menu, .modal";
+const SPOT = ".panel, .stage, .connect-card, .btn, .input, .seg, .chip, .menu, .modal";
 // .play-btn is the big transport button in the now-playing panel.
 const MAGNET = ".play-btn, .btn, .play-fab, .icon-btn, .chip";
 const PULL = 0.22; // how far a button follows the cursor

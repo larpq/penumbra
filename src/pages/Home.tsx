@@ -1,5 +1,5 @@
 import { cached, pick } from "../api";
-import { Rail, SkeletonTiles, Tile } from "../components/Tile";
+import { blanks, Shelf, Tile } from "../components/Tile";
 import { useLoad } from "../hooks";
 import { go } from "../nav";
 import { playContext } from "../player";
@@ -35,36 +35,29 @@ export function Home() {
         </div>
       </div>
 
-      <h2>jump back in</h2>
-      {recent.error && !recent.data ? <p className="muted">{recent.error}</p> : !recent.data ? <SkeletonTiles /> : albums.length ? (
-        <Rail>
-          {albums.slice(0, 12).map((a, i) => (
+      {recent.data && !albums.length ? null : (
+        <Shelf title="jump back in">
+          {recent.error && !recent.data ? <p className="muted">{recent.error}</p> : !recent.data ? blanks : albums.slice(0, 12).map((a, i) => (
             <Tile key={a.id} i={i} img={pick(a.images, 300)} title={a.name} sub={a.artists.map((x) => x.name).join(", ")}
               onOpen={() => go({ page: "album", id: a.id })} onPlay={() => playContext(a.uri)} />
           ))}
-        </Rail>
-      ) : <p className="muted">nothing played recently.</p>}
-
-      <h2>your playlists</h2>
-      {lists.error && !lists.data ? <p className="muted">{lists.error}</p> : !lists.data ? <SkeletonTiles /> : (
-        <Rail>
-          {lists.data.items.filter(Boolean).map((p, i) => (
-            <Tile key={p.id} i={i} img={pick(p.images, 300)} title={p.name} sub={`by ${p.owner.display_name ?? "spotify"}`}
-              onOpen={() => go({ page: "playlist", id: p.id })} onPlay={() => playContext(p.uri)} />
-          ))}
-        </Rail>
+        </Shelf>
       )}
 
+      <Shelf title="your playlists">
+        {lists.error && !lists.data ? <p className="muted">{lists.error}</p> : !lists.data ? blanks : lists.data.items.filter(Boolean).map((p, i) => (
+          <Tile key={p.id} i={i} img={pick(p.images, 300)} title={p.name} sub={`by ${p.owner.display_name ?? "spotify"}`}
+            onOpen={() => go({ page: "playlist", id: p.id })} onPlay={() => playContext(p.uri)} />
+        ))}
+      </Shelf>
+
       {artists.data && artists.data.items.length > 0 && (
-        <>
-          <h2>on repeat lately</h2>
-          <Rail>
-            {artists.data.items.map((a, i) => (
-              <Tile key={a.id} i={i} round img={pick(a.images, 300)} title={a.name} sub="artist"
-                onOpen={() => go({ page: "artist", id: a.id })} onPlay={() => playContext(a.uri)} />
-            ))}
-          </Rail>
-        </>
+        <Shelf title="on repeat lately">
+          {artists.data.items.map((a, i) => (
+            <Tile key={a.id} i={i} round img={pick(a.images, 300)} title={a.name} sub="artist"
+              onOpen={() => go({ page: "artist", id: a.id })} onPlay={() => playContext(a.uri)} />
+          ))}
+        </Shelf>
       )}
     </div>
   );

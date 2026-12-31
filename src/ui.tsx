@@ -20,6 +20,7 @@ const paths: Record<string, ReactNode> = {
   max: <rect x="5" y="5" width="14" height="14" rx="1" />,
   check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
   back: <path d="M15 5l-7 7 7 7" />,
+  forth: <path d="M9 5l7 7-7 7" />,
   sound: <><path d="M4 9h4l5-4v14l-5-4H4z" /><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" /></>,
   soundLow: <><path d="M4 9h4l5-4v14l-5-4H4z" /><path d="M16.5 8.5a5 5 0 0 1 0 7" /></>,
   mute: <><path d="M4 9h4l5-4v14l-5-4H4z" /><path d="M17 9.5l5 5M22 9.5l-5 5" /></>,

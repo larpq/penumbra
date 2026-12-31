@@ -39,7 +39,7 @@ export function Ambient() {
         layer.getContext("2d")!.drawImage(canvas, 0, 0);
         layer.setAttribute("data-src", art);
         h.appendChild(layer);
-        requestAnimationFrame(() => requestAnimationFrame(() => layer.classList.add("on")));
+        requestAnimationFrame(() => requestAnimationFrame(() => layer.classList.toggle("on", !layer.classList.contains("gone"))));
       },
       () => {},
     );
@@ -52,8 +52,8 @@ export function Ambient() {
 }
 
 function fadeAll(h: HTMLElement | null) {
-  h?.querySelectorAll("canvas.on").forEach((c) => {
-    c.classList.remove("on");
+  h?.querySelectorAll("canvas:not(.gone)").forEach((c) => {
+    c.className = "gone"; // also one that was about to fade in, or it would stay for good
     c.removeAttribute("data-src"); // the same cover may come back while this one still fades
     setTimeout(() => c.remove(), 1400);
   });

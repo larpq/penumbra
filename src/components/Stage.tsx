@@ -32,7 +32,7 @@ export function Stage() {
   const art = pick(track?.album?.images ?? track?.images, 600);
 
   return (
-    <aside className="stage glass">
+    <aside className="stage">
       <div className="stage-art tilt">
         <div className="stage-art-in" key={art || "none"}>
           {art ? <img src={art} alt="" decoding="async" /> : <div className="art-blank"><Icon name="note" size={44} /></div>}

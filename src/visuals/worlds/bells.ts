@@ -1,6 +1,6 @@
-import { fullscreen, NOISE, Program, Quads, type GL, type Value } from "../gl";
+import { fullscreen, HUSH, NOISE, Program, Quads, type GL, type Value } from "../gl";
 import type { Hit } from "../beat";
-import { blocks, hidden, type Block } from "../place";
+import type { Block } from "../place";
 import { rnd, type Scene } from "../scene";
 import { COMMON, type World } from "./common";
 
@@ -59,11 +59,11 @@ vec3 cord(float x, float s, vec3 tint, float glow, float flash) {
 }`;
 const CORD = `
 in vec3 vP; in vec2 vU; flat in vec4 vB; uniform sampler2D uQuiet; uniform vec3 uTint; uniform float uFlash, uPower, uLow, uKick; out vec4 o;
-${TWIST}
+${HUSH}${TWIST}
 void main() {
   float k = clamp((1. - abs(vP.x)) * vB.x + .6, 0., 1.); if (k <= 0.) discard;
   vec3 c = cord(vP.x, vP.y / (vB.x * 2.), uTint, .15 + .5 * uLow + .6 * uKick + vB.z, uFlash) * (1. - .55 * vB.w);
-  c *= (1. - .85 * texture(uQuiet, vU).r) * (.35 + .65 * uPower);
+  c = hush(c * (.35 + .65 * uPower), texture(uQuiet, vU).r);
   float m = max(max(c.r, c.g), c.b); c = pow(c * (m / (m + .012)) / (1. + m * .5), vec3(1. / 2.2));
   o = vec4(c, .97) * k;
 }`;
@@ -82,7 +82,7 @@ void main() {
 }`;
 const BELL = `
 in vec2 vP, vU; flat in vec4 vA, vB; uniform sampler2D uShape, uQuiet;
-${NOISE}${TWIST} uniform vec3 uTint, uAlbum; uniform float uT, uLow, uKick, uFlash, uPower; out vec4 o;
+${NOISE}${HUSH}${TWIST} uniform vec3 uTint, uAlbum; uniform float uT, uLow, uKick, uFlash, uPower; out vec4 o;
 float K;                                                                     // half as thick as the cord
 mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
 /** the turned shape is looked up, the ring on top, the cord and the clapper are worked out */
@@ -147,7 +147,7 @@ void main() {
     a = 1.;
   }
   a = max(a, smoothstep(px, 0., low));
-  c *= dim * (1. - .92 * texture(uQuiet, vU).r) * (.35 + .65 * uPower);
+  c = hush(c * dim * (.35 + .65 * uPower), texture(uQuiet, vU).r);
   float m = max(max(c.r, c.g), c.b); c = pow(c * (m / (m + .012)) / (1. + m * .5), vec3(1. / 2.2));
   o = vec4(c, a * .97);
 }`;
@@ -186,13 +186,17 @@ function cut(w: number, h: number) {
   return out;
 }
 
-/** How big (pixels per unit, of the window's height), where it would like to hang (0..1), how fast it swings, how far away, and how much of it has to be in the open. */
+/**
+ * How big (pixels per unit, of the window's height), where it hangs (0..1 of the
+ * room beside the player), how fast it swings and how far away it is. They hang
+ * in the same place on every page: the app moves in front of them, not they behind it.
+ */
 const HUNG = [
-  { size: 0.4, x: 0.37, y: 0.1, w: 3.1, far: 0, need: 0.3 },
-  { size: 0.13, x: 0.62, y: 0.14, w: 5, far: 0.05, need: 1 },
-  { size: 0.115, x: 0.2, y: 0.42, w: 5.4, far: 0.12, need: 1 },
-  { size: 0.088, x: 0.72, y: 0.44, w: 6.4, far: 0.25, need: 1 },
-  { size: 0.072, x: 0.08, y: 0.2, w: 7.2, far: 0.4, need: 1 },
+  { size: 0.4, x: 0.54, y: 0.07, w: 3.1, far: 0 },
+  { size: 0.13, x: 0.845, y: 0.167, w: 5, far: 0.05 },
+  { size: 0.115, x: 0.118, y: 0.444, w: 5.4, far: 0.12 },
+  { size: 0.088, x: 0.94, y: 0.444, w: 6.4, far: 0.25 },
+  { size: 0.072, x: 0.306, y: 0.07, w: 7.2, far: 0.4 },
 ];
 const LINKS = 11;
 /** The cords go on above the window. */
@@ -215,7 +219,7 @@ class Hung {
   ring = 0;
   way = 1;
   private pull = 0;
-  constructor(readonly k: (typeof HUNG)[number]) {}
+  constructor(readonly w: number, readonly big: boolean) {}
 
   hang(len: number) {
     this.x = this.goal.x;
@@ -227,10 +231,10 @@ class Hung {
   }
 
   strike(s: number, unit: number) {
-    const { w, need } = this.k;
+    const { w, big } = this;
     this.way = -this.way;
-    this.v += this.way * s * (need < 1 ? 0.95 : 2.8);
-    const most = Math.sqrt(Math.max(0, ((need < 1 ? 0.3 : 0.6) * w) ** 2 - (this.a * w) ** 2)); // it swings, it doesn't loop the loop
+    this.v += this.way * s * (big ? 0.95 : 2.8);
+    const most = Math.sqrt(Math.max(0, ((big ? 0.3 : 0.6) * w) ** 2 - (this.a * w) ** 2)); // it swings, it doesn't loop the loop
     this.v = Math.max(-most, Math.min(most, this.v));
     this.ring = Math.max(this.ring, Math.min(1, 0.35 + s * 0.75));
     // the cord gets a jolt too, and it runs up and down it
@@ -256,7 +260,7 @@ class Hung {
   }
 
   step(dt: number, t: number, i0: number) {
-    const { k, px, py, ox, oy, goal } = this;
+    const { w, px, py, ox, oy, goal } = this;
     if (!Number.isFinite(this.a + px[LINKS])) (this.a = this.v = this.c = this.cv = this.pull = 0), this.hang(goal.len);
     const move = 1 - Math.exp(-dt * 2.6);
     this.x += Math.max(-900 * dt, Math.min(900 * dt, (goal.x - this.x) * move));
@@ -295,13 +299,13 @@ class Hung {
       // the bell swings from the knot, and gets dragged along when that moves
       const ax = (px[LINKS] - ox[LINKS] - kx) / (h * h);
       this.pull += (Math.max(-6000, Math.min(6000, ax)) - this.pull) * 0.3;
-      this.v += (-k.w * k.w * Math.sin(this.a) + (this.pull * k.w * k.w) / 2600 - 0.6 * this.v) * h;
+      this.v += (-w * w * Math.sin(this.a) + (this.pull * w * w) / 2600 - 0.6 * this.v) * h;
       this.a += this.v * h;
       this.cv += (-46 * (this.c + this.a * 1.5) - 2.2 * this.cv) * h;
       this.c = Math.max(-0.42, Math.min(0.42, this.c + this.cv * h));
     }
     this.tip += (0.16 + 0.08 * Math.sin(t * 0.5 + i0) + 0.12 * this.ring - this.tip) * (1 - Math.exp(-dt * 5));
-    this.ring *= Math.exp(-dt / (k.need < 1 ? 0.75 : 0.5));
+    this.ring *= Math.exp(-dt / (this.big ? 0.75 : 0.5));
   }
 }
 
@@ -312,13 +316,13 @@ export class BellWorld implements World {
   private box: Quads;
   private pieces: Quads;
   private shape: WebGLTexture;
-  private bells = HUNG.map((k) => new Hung(k));
+  private bells = HUNG.map((k, i) => new Hung(k.w, !i));
   private waves: { x: number; y: number; r: number; s: number }[] = [];
   private bolt = [0.5, 0.2, 0];
   private flash = 0;
   private turn = 0;
   private lastBolt = -9;
-  private page = -1;
+  private room = "";
   private hung = false;
   /** what the bells and their cords cover */
   private spots: Block[] = [];
@@ -341,35 +345,18 @@ export class BellWorld implements World {
 
   private unit = (i: number, c: Scene) => HUNG[i].size * c.h * (i ? 1 : Math.min(1, (c.main.w || c.w) / c.h));
 
-  /** Finds every bell a place where it and its cord can be seen. */
+  /** Where a bell's knot belongs. */
+  private at(i: number, c: Scene) {
+    const { x, w } = c.main.w ? c.main : { x: 0, w: c.w };
+    return { x: x + HUNG[i].x * w, y: HUNG[i].y * c.h };
+  }
+
   private place(c: Scene) {
-    const list = blocks(c);
-    const taken: Block[] = (this.spots = []);
-    HUNG.forEach((k, i) => {
+    this.spots = this.bells.flatMap((b, i) => {
       const u = this.unit(i, c);
-      const big = k.need < 1;
-      const wide = u * (big ? 1.24 : 1.5);
-      const tall = u * 1.42;
-      let best = 1e9;
-      const goal = this.bells[i].goal;
-      const was = this.hung ? { ...goal } : null;
-      for (let a = 0; a <= 40; a++) {
-        for (let b = 0; b <= 24; b++) {
-          const x = c.w * (0.02 + (0.96 * a) / 40);
-          const y = c.h * (0.055 + (0.6 * b) / 24);
-          if (x < wide * 0.4 || x > c.w - wide * 0.4 || y + tall * k.need > c.h - 20) continue;
-          const w = big ? wide * 0.62 : wide;
-          const cost =
-            hidden(x - w / 2, y - u * 0.1, w, tall * k.need, list) * 1.6 + hidden(x - 4, 0, 8, y, list) * 0.9 + (big ? hidden(x - wide / 2, y + tall * k.need, wide, tall * (1 - k.need), list) * 1.2 : 0) +
-            hidden(x - wide / 2, y - u * 0.1, wide, tall, taken) * 3 + hidden(x - 4, 0, 8, y, taken) * 1.5 +
-            // where it would like to be; one that hangs well stays there
-            Math.abs(x / c.w - k.x) * 0.5 + Math.abs(y / c.h - k.y) * 0.7 + (was ? Math.min(0.12, Math.hypot(x - was.x, y - was.len) / c.h) : 0);
-          if (cost < best) (best = cost), (goal.x = x), (goal.len = y);
-        }
-      }
-      // no room for it on this page: it's pulled up out of sight
-      if (!big && best > 0.75) goal.len = -u * 1.6;
-      else taken.push({ x: goal.x - wide / 2, y: goal.len - u * 0.1, w: wide, h: tall, k: 1 }, { x: goal.x - 6, y: 0, w: 12, h: goal.len, k: 0.8 });
+      const { x, y } = this.at(i, c);
+      b.goal = { x, len: y };
+      return [{ x: x - u * 0.62, y: y - u * 0.1, w: u * 1.24, h: u * 1.42, k: 1 }, { x: x - 6, y: 0, w: 12, h: y, k: 0.8 }];
     });
   }
 
@@ -394,13 +381,14 @@ export class BellWorld implements World {
     const { bells, mouse } = this;
     const { dt, h } = c;
     const show = c.want("bells");
-    if (c.page !== this.page || show !== this.hung) {
+    const room = [c.w, c.h, c.main.x | 0, c.main.w | 0, show].join();
+    if (room !== this.room) {
       const up = (i: number) => -this.unit(i, c) * 1.7;
       if (show) this.place(c);
       // they're let down into the window, and pulled up out of it when they're switched off
       if (show && !this.hung) bells.forEach((b, i) => b.hang(up(i)));
       if (!show) bells.forEach((b, i) => (b.goal.len = up(i)));
-      this.page = c.page;
+      this.room = room;
       this.hung = show;
     }
     if (show) c.taken.push(...this.spots);
@@ -417,7 +405,7 @@ export class BellWorld implements World {
       const unit = this.unit(i, c);
       if (pushed) b.brush(c.mouse.x, c.mouse.y, vx, vy, 34, unit);
       b.step(dt, c.t, i);
-      const [x, y] = show ? [b.px[LINKS], b.py[LINKS]] : [HUNG[i].x * c.w, HUNG[i].y * h];
+      const { x, y } = show ? { x: b.px[LINKS], y: b.py[LINKS] } : this.at(i, c);
       if (this.struck.includes(i)) this.waves.unshift({ x: (x - Math.sin(b.a) * unit * 1.2) / h, y: (y + Math.cos(b.a) * unit * 1.2) / h, r: (unit / h) * 0.45, s: (i ? 0.45 : 0.9) * b.ring });
     }
     this.struck = [];

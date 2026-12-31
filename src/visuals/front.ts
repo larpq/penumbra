@@ -154,8 +154,8 @@ const BLOB_F = `
 in vec2 vC; flat in vec2 vH; out vec4 o;
 void main() { float k = max(0., 1. - dot(vC, vC)); k *= k * k; o = vec4(k, k * (.5 + vH.x) / (1. + vH.y * .0012), 0, 0); }`;
 
-type Run = { x: number; y: number; r: number; v: number; seed: number; scrolls: boolean; wall: Rect | null; side: number; bend: number; way: [number, number]; born: number };
-type Drip = { x: number; y: number; r: number; len: number; max: number; v: number; loose: boolean; scrolls: boolean };
+type Run = { x: number; y: number; r: number; v: number; seed: number; wall: Rect | null; side: number; bend: number; way: [number, number]; born: number };
+type Drip = { x: number; y: number; r: number; len: number; max: number; v: number; loose: boolean };
 type Fly = { x: number; y: number; vx: number; vy: number; r: number; t: number; end: number; near: number };
 type Line = { x0: number; y0: number; x1: number; y1: number; r0: number; r1: number; at: number; heat: number };
 type Swipe = { x: number; y: number; len: number; a: number };
@@ -204,7 +204,7 @@ export class Front {
   private flying: Fly[] = [];
   private lines: Line[] = [];
   private sparks: Spark[] = [];
-  private shift = [0, 0];
+  private slides: { el: Element; box: Rect; dx: number; dy: number }[] = [];
   private wipe = 1;
   private masked = "";
   private flash = 0;
@@ -255,12 +255,12 @@ export class Front {
 
   // ---- things that happen ------------------------------------------------
 
-  private run(x: number, y: number, r: number, scrolls = false) {
-    if (this.want("runs") && this.runs.length < 110) this.runs.push({ x, y, r, v: 0, seed: rnd(1e3), scrolls, wall: null, side: 0, bend: 0, way: [0, 1], born: 0 });
+  private run(x: number, y: number, r: number) {
+    if (this.want("runs") && this.runs.length < 110) this.runs.push({ x, y, r, v: 0, seed: rnd(1e3), wall: null, side: 0, bend: 0, way: [0, 1], born: 0 });
   }
 
-  private drip(x: number, y: number, r: number, scrolls = false) {
-    if (this.drips.length < 60) this.drips.push({ x, y, r, len: 0, max: rnd(10, 34), v: rnd(14, 40), loose: false, scrolls });
+  private drip(x: number, y: number, r: number) {
+    if (this.drips.length < 60) this.drips.push({ x, y, r, len: 0, max: rnd(10, 34), v: rnd(14, 40), loose: false });
   }
 
   /** Liquid thrown out from a point, most of it one way. */
@@ -333,15 +333,26 @@ export class Front {
     }
   }
 
-  /** The page in `main` moved under the liquid by this much. */
-  scroll(dx: number, dy: number, main: Rect) {
-    this.shift[0] += dx;
-    this.shift[1] += dy;
-    for (const l of [this.runs, this.drips]) for (const q of l) if (q.scrolls || inside(main, q.x, q.y)) (q.x -= dx), (q.y -= dy);
+  /** What's in `el`, seen in `box`, moved by this much, and takes the liquid on it along. */
+  scroll(el: Element, box: Rect, dx: number, dy: number) {
+    let s = this.slides.find((s) => s.el === el);
+    if (!s) this.slides.push((s = { el, box, dx: 0, dy: 0 }));
+    s.box = box;
+    s.dx += dx;
+    s.dy += dy;
+    const stays = (q: Run | Drip) => {
+      if (!inside(box, q.x, q.y)) return true;
+      q.x -= dx;
+      q.y -= dy;
+      return inside(box, q.x, q.y); // scrolled away
+    };
+    this.runs = this.runs.filter(stays);
+    this.drips = this.drips.filter(stays);
   }
 
   /** Another page: the old one takes its stains with it. */
   turn(main: Rect) {
+    this.slides = [];
     this.wipe = 0.0001;
     this.runs = this.runs.filter((r) => !inside(main, r.x, r.y));
     this.drips = this.drips.filter((r) => !inside(main, r.x, r.y));
@@ -414,10 +425,9 @@ export class Front {
     const list = w < 0.8 && panels.length ? panels : covers;
     const p = pick(list.filter((q) => q.y + q.h > 40 && q.y < c.h - 30));
     if (!p) return this.run(rnd(6, c.w - 6), -4, r);
-    const inMain = inside(c.main, p.x + p.w / 2, p.y + p.h / 2);
     const x = p.x + rnd(6, p.w - 6);
-    if (list === panels && p.y > 30) this.run(x, topAt(p, x) + 1, r, inMain);
-    else if (drips) this.drip(x, bottomAt(p, x), r * 0.9, inMain);
+    if (list === panels && p.y > 30) this.run(x, topAt(p, x) + 1, r);
+    else if (drips) this.drip(x, bottomAt(p, x), r * 0.9);
   }
 
   /** A point on an edge, away from writing if it can be helped. */
@@ -530,7 +540,7 @@ export class Front {
       if (floor || y > c.h) {
         const fy = floor ? topAt(floor, q.x) : c.h;
         this.splash(q.x, fy - 1, 0.02 + q.r * 0.02, -Math.PI / 2, 1.6);
-        if (floor) this.run(q.x, fy - 7, q.r, q.scrolls);
+        if (floor) this.run(q.x, fy - 7, q.r);
         return false;
       }
       d.add(q.x, q.y, q.x, y, q.r * 0.5, q.r, 2, 0.8);
@@ -563,7 +573,7 @@ export class Front {
         const py = q.y + (q.vy / v) * l * f + (q.vx / v) * o;
         m.add(px, py, px, py, q.r * rnd(0.15, 0.4), q.r * 0.2, 0, 0.8);
       }
-      if (q.r > 2.3 && rnd() < 0.6) this.run(q.x, q.y, q.r * 0.8, inside(c.main, q.x, q.y));
+      if (q.r > 2.3 && rnd() < 0.6) this.run(q.x, q.y, q.r * 0.8);
       return false;
     });
 
@@ -636,14 +646,13 @@ export class Front {
   /** False once there's nothing left to see, so the loop can rest. */
   frame(c: Scene, live: Liquid | null) {
     const { gl, px } = this;
-    const [a, b] = this.film!;
-    const { main, look, on } = c;
+    const { look, on } = c;
     const H = this.canvas.height;
     this.want = c.want;
     this.step(c);
 
     // the mask follows the page
-    const key = [c.covers, c.text, [c.dock]].map((l) => l.map((r) => `${r.x | 0},${r.y | 0},${r.w | 0},${r.h | 0}`).join()).join("|");
+    const key = [c.covers, c.text, [c.dock], c.floats].map((l) => l.map((r) => `${r.x | 0},${r.y | 0},${r.w | 0},${r.h | 0}`).join()).join("|");
     if (key !== this.masked) {
       this.masked = key;
       drawTo(gl, this.mask, true);
@@ -660,22 +669,32 @@ export class Front {
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); // what's under it doesn't count there
       this.box.use({ uSize: this.size, uInto: [0, 0, 1, 1], uSoft: 0.6 });
       this.boxes.draw();
+      for (const r of c.floats) this.boxes.add(r.x, r.y, r.x + r.w, r.y + r.h, ...r.r);
+      this.box.use({ uSize: this.size, uInto: [1, 0, 1, 1], uSoft: 0.6 });
+      this.boxes.draw();
     }
 
-    // move, sag and dry what is already there
-    const dx = Math.round(this.shift[0] * px);
-    const dy = Math.round(this.shift[1] * px);
-    this.shift = [this.shift[0] - dx / px, this.shift[1] - dy / px];
+    // take along what lies on something that was scrolled
     gl.disable(gl.BLEND);
-    drawTo(gl, b);
-    // what was just switched off doesn't stay around for long
+    const flow = (box: Rect, dx: number, dy: number, more: Record<string, number>) => {
+      const [a, b] = this.film!;
+      drawTo(gl, b);
+      this.flow.use({ uFilm: a, uBox: [box.x * px, H - (box.y + box.h) * px, (box.x + box.w) * px, H - box.y * px], uShift: [dx, -dy], uDt: 0, uDry: 0, uHeal: 0, uWipe: 1, uSag: 0, ...more });
+      fullscreen(gl);
+      this.film = [b, a];
+    };
+    for (const s of this.slides) {
+      const [dx, dy] = [Math.round(s.dx * px), Math.round(s.dy * px)];
+      if (!dx && !dy) continue;
+      flow(s.box, dx, dy, {});
+      s.dx -= dx / px;
+      s.dy -= dy / px;
+    }
+    // sag and dry; what was just switched off doesn't stay around for long
     const gone = (...parts: Part[]) => +parts.some((p) => on[p] > 0 && !c.want(p));
-    this.flow.use({
-      uFilm: a, uBox: [main.x * px, H - (main.y + main.h) * px, (main.x + main.w) * px, H - main.y * px], uShift: [dx, -dy],
-      uDt: c.dt, uDry: (c.playing ? 0.13 : 0.3) + 5 * gone("runs", "drips", "splatter"), uHeal: (0.32 + 14 * gone("cracks", "claws")) * px, uWipe: this.wipe, uSag: (c.dt * 0.55) / px,
-    });
-    fullscreen(gl);
+    flow(c.main, 0, 0, { uDt: c.dt, uDry: (c.playing ? 0.13 : 0.3) + 5 * gone("runs", "drips", "splatter"), uHeal: (0.32 + 14 * gone("cracks", "claws")) * px, uWipe: this.wipe, uSag: (c.dt * 0.55) / px });
     this.wipe = 1;
+    const [film] = this.film!;
 
     // add what is new
     gl.enable(gl.BLEND);
@@ -685,7 +704,6 @@ export class Front {
     this.marks.draw();
     drawTo(gl, this.wetNow, true);
     this.drops.draw();
-    this.film = [b, a];
 
     if (live?.n) this.melt(live);
 
@@ -694,7 +712,7 @@ export class Front {
     gl.disable(gl.BLEND);
     drawTo(gl, null, true);
     this.light.use({
-      uFilm: b, uDrops: this.wetNow!, uMask: this.mask!, uPool: this.pool!, uLive: live?.n ? 1 : 0, uRes: [this.canvas.width, H], uSize: this.size, uPx: px, uT: c.t % 97,
+      uFilm: film, uDrops: this.wetNow!, uMask: this.mask!, uPool: this.pool!, uLive: live?.n ? 1 : 0, uRes: [this.canvas.width, H], uSize: this.size, uPx: px, uT: c.t % 97,
       uDeep: look.deep, uThin: look.thin, uTint: look.light, uMetal: look.metal, uLow: beat.low, uKick: beat.glow,
       uFlash: this.flash * on.glow, uGrain: look.grain * on.grain, uVig: look.vignette * on.edges, uPower: c.power,
     });

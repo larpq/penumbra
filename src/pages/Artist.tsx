@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { pick } from "../api";
-import { Grid, SkeletonTiles, Tile } from "../components/Tile";
+import { blanks, Grid, Tile } from "../components/Tile";
 import { TrackList } from "../components/TrackList";
 import { Save } from "../components/Save";
 import { artist, found, isEp, kindOf, release, tidy, useReleases, type Releases } from "../discography";
@@ -58,13 +58,13 @@ export function Artist({ id }: { id: string }) {
           <div className="more"><button className="btn sm" onClick={() => go({ page: "artist", id, songs: true })}>show all songs</button></div>
         </>
       )}
-      <Shelf title="albums and mixtapes" list={long} from={albums} what="albums" />
-      <Shelf title="eps" list={eps} />
-      <Shelf title="singles" list={ones} from={singles} what="singles and eps" />
+      <Group title="albums and mixtapes" list={long} from={albums} what="albums" />
+      <Group title="eps" list={eps} />
+      <Group title="singles" list={ones} from={singles} what="singles and eps" />
       {more ? (
         <>
-          <Shelf title="compilations" list={comps.items} from={comps} what="compilations" />
-          <Shelf title="appears on" list={guest.items} from={guest} what="of them" by />
+          <Group title="compilations" list={comps.items} from={comps} what="compilations" />
+          <Group title="appears on" list={guest.items} from={guest} what="of them" by />
           {comps.done && guest.done && !comps.total && !guest.total && <p className="muted mt">no compilations, and no songs on anybody else's releases.</p>}
         </>
       ) : (
@@ -75,7 +75,7 @@ export function Artist({ id }: { id: string }) {
 }
 
 /** One kind of release. Nothing of it, no heading. */
-function Shelf({ title, list, from, what, by }: { title: string; list: Album[]; from?: Loading; what?: string; by?: boolean }) {
+function Group({ title, list, from, what, by }: { title: string; list: Album[]; from?: Loading; what?: string; by?: boolean }) {
   const waiting = from?.busy && !from.items.length;
   const broke = from?.error && !from.spent;
   if (!list.length && !waiting && !broke) {
@@ -85,7 +85,7 @@ function Shelf({ title, list, from, what, by }: { title: string; list: Album[]; 
   return (
     <>
       <h2>{title}</h2>
-      {waiting && <SkeletonTiles />}
+      {waiting && <Grid>{blanks}</Grid>}
       <Grid>
         {list.map((x, i) => (
           <Tile key={x.id} i={i} img={pick(x.images, 300)} title={x.name}

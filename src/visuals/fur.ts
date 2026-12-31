@@ -1,4 +1,4 @@
-import { drawTo, fullscreen, NOISE, Program, Quads, target, type GL, type Target, type Value } from "./gl";
+import { drawTo, fullscreen, HUSH, NOISE, Program, Quads, target, type GL, type Target, type Value } from "./gl";
 
 /**
  * Fur, lock by lock. Every lock is a strip that hangs from its root and bends
@@ -53,6 +53,7 @@ void main() {
 const HAIR = `
 in vec3 vU; in vec2 vS; flat in vec4 vB; flat in vec3 vE;
 uniform sampler2D uLock, uQuiet, uMask; uniform vec2 uRes; uniform vec3 uTint, uHot, uAlbum; uniform float uLow, uKick, uDrop, uPower, uQuietly, uUnder, uRoot, uBelow; out vec4 o;
+${HUSH}
 void main() {
   float k = floor(vB.y * 3.999), t = vU.y; vec2 u = vec2((k + .5 + vU.x * .48 * (fract(vB.y * 57.) < .5 ? 1. : -1.)) / 4., t);
   vec4 s = texture(uLock, u); float a = s.g, hair = s.r / max(a, .02), shine = s.b / max(a, .02), in_ = vU.z * smoothstep(0., uRoot, t); a *= in_;
@@ -69,7 +70,7 @@ void main() {
   c += uAlbum * .10 * hair * smoothstep(.3, 1., t) * max(0., vU.x * S.x) * (.4 + uLow);
   c += uHot * pow(1. - t, 3.) * hair * (.004 + .09 * uKick + .22 * uDrop) * uUnder;      // light from under the fur
   c += uHot * vE.x * hair * hair * hair * (.008 + .02 * uLow + .09 * uKick) * smoothstep(.2, .8, t) * mix(.3, 1., vB.z);
-  c *= (1. - .82 * uQuietly * textureLod(uQuiet, gl_FragCoord.xy / uRes, 0.).r) * (.4 + .6 * uPower);
+  c = hush(c * (.4 + .6 * uPower), uQuietly * textureLod(uQuiet, gl_FragCoord.xy / uRes, 0.).r);
   float m = max(max(c.r, c.g), c.b); c = pow(c * (m / (m + .010)) / (1. + m * .55), vec3(1. / 2.2));
   o = vec4(c * a, a + dark * (1. - a));
   if (uBelow > 0.) o *= 1. - textureLod(uMask, gl_FragCoord.xy / uRes, 0.).b;      // the dock floats above it

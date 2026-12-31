@@ -144,3 +144,8 @@ vec2 hash2(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q 
 float noise(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y); }
 float fbm(vec2 p) { float s = 0., a = .5; for (int i = 0; i < 5; i++) { s += a * noise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 17.; a *= .5; } return s; }
 `;
+
+/** Behind writing bright light is held back so it can be read. Dark places stay as they are: no shadows. */
+export const HUSH = `
+vec3 hush(vec3 c, float q) { float m = dot(c, vec3(.2126, .7152, .0722)) + 1e-4; return c * mix(1., .2 * (1. - exp(-m / .2)) / m, q); }
+`;

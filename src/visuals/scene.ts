@@ -63,6 +63,8 @@ export type Scene = {
   panels: Rect[];
   /** writing line by line, and what is there to press */
   text: Rect[];
+  /** menus, dialogs and messages: they float above everything */
+  floats: Rect[];
   /** goes up when there's another page, or when scrolling has come to rest */
   page: number;
   /** what hangs behind the app, so nothing else goes there */

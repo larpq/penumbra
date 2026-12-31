@@ -6,7 +6,7 @@ import { Back } from "./back";
 import { beat, listen, onHit, stepBeat } from "./beat";
 import { dyed, light as shine, type Ink } from "./dye";
 import { Front } from "./front";
-import { measure, NONE as none } from "./layout";
+import { measure, NONE as none, SCROLLS, views } from "./layout";
 import { Liquid } from "./liquid";
 import { has, HOME, LOOKS, plain, type WorldId } from "./looks";
 import { ALL, type Part } from "./parts";
@@ -42,7 +42,7 @@ export function start(rig: HTMLElement, under: HTMLElement, over: HTMLElement, l
   const c: Scene = {
     w: innerWidth, h: innerHeight, t: 0, dt: 0, look: { ...LOOKS.hexxed }, worlds: each((id) => ({ ...LOOKS[HOME[id]] })), power: 0.7, flashes: false, album: [0.1, 0.1, 0.1],
     on: Object.fromEntries(ALL.map((p) => [p, 0])) as Record<Part, number>, want: (p) => wants.has(p),
-    mouse: { x: innerWidth / 2, y: innerHeight / 2 }, playing: false, main: none, stage: none, dock: none, art: null, covers: [], panels: [], text: [], page: 0, taken: [],
+    mouse: { x: innerWidth / 2, y: innerHeight / 2 }, playing: false, main: none, stage: none, dock: none, art: null, covers: [], panels: [], text: [], floats: [], page: 0, taken: [],
   };
 
   // ---- following the app ----------------------------------------------------
@@ -127,17 +127,24 @@ export function start(rig: HTMLElement, under: HTMLElement, over: HTMLElement, l
   document.addEventListener("visibilitychange", follow);
   off.push(() => document.removeEventListener("visibilitychange", follow));
   on(window, "pointermove", (e) => ((c.mouse.x = e.clientX), (c.mouse.y = e.clientY)), { passive: true });
-  const tops = new WeakMap<Element, number>();
+  const at = new WeakMap<Element, [number, number]>();
   on(rig, "scroll", (e) => {
     const el = e.target as Element;
-    if (el.classList.contains("main")) {
-      const d = el.scrollTop - (tops.get(el) ?? 0);
-      tops.set(el, el.scrollTop);
-      front.scroll(0, d, c.main);
-      for (const l of [c.covers, c.panels, c.text]) for (const r of l) if (r.x < c.main.x + c.main.w && r.x + r.w > c.main.x) r.y -= d;
+    if (el.matches(SCROLLS)) {
+      // what lies on the page or in a list moves along with it
+      const [x, y] = at.get(el) ?? [0, 0];
+      const [dx, dy] = [el.scrollLeft - x, el.scrollTop - y];
+      at.set(el, [el.scrollLeft, el.scrollTop]);
+      const box = views()(el);
+      front.scroll(el, box, dx, dy);
+      for (const l of [c.covers, c.panels, c.text]) {
+        for (const r of l) {
+          if (r.x < box.x + box.w && r.x + r.w > box.x && r.y < box.y + box.h && r.y + r.h > box.y) (r.x -= dx), (r.y -= dy);
+        }
+      }
+      if (el.classList.contains("main")) resting = 0.45;
     }
     stale = Math.min(stale, 0.03);
-    resting = 0.45;
     awake = Math.max(awake, 0.8);
   }, { capture: true, passive: true });
 

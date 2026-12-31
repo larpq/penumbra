@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./ui";
 
-export type DockItem = { id: string; label: string; icon: string; badge?: number };
+export type DockItem = { id: string; label: string; icon: string };
 
 const TILE = 44; // icon tile size
 const GAP = 10;
@@ -134,14 +134,14 @@ export function Dock({ items, active, onPick, liquid = true }: { items: DockItem
       <svg className="dock-svg" width={W} height={H + TOP_ROOM}>
         <defs>
           <linearGradient id="dockStroke" x1="0" y1="0" x2="0" y2="1">
-            <stop className="rim-top" offset="0" stopColor="rgba(255,255,255,0.34)" />
-            <stop className="rim-mid" offset="0.5" stopColor="rgba(255,255,255,0.08)" />
-            <stop className="rim-bot" offset="1" stopColor="rgba(255,255,255,0.16)" />
+            <stop className="rim-top" offset="0" />
+            <stop className="rim-mid" offset="0.5" />
+            <stop className="rim-bot" offset="1" />
           </linearGradient>
           <linearGradient id="dockSheen" x1="0" y1="0" x2="0" y2="1">
-            <stop className="sheen-top" offset="0" stopColor="rgba(255,255,255,0.13)" />
-            <stop className="sheen-mid" offset="0.45" stopColor="rgba(255,255,255,0.02)" />
-            <stop className="sheen-bot" offset="1" stopColor="rgba(255,255,255,0.05)" />
+            <stop className="sheen-top" offset="0" />
+            <stop className="sheen-mid" offset="0.45" />
+            <stop className="sheen-bot" offset="1" />
           </linearGradient>
         </defs>
         <path ref={fillRef} className="dock-fill" />
@@ -162,7 +162,6 @@ export function Dock({ items, active, onPick, liquid = true }: { items: DockItem
             aria-label={it.label}
           >
             <Icon name={it.icon} size={19} />
-            {it.badge ? <span className="dock-badge">{it.badge}</span> : null}
             <span className="dock-dot" />
             {hover === i && <span className="dock-label">{it.label}</span>}
           </button>

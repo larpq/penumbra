@@ -24,7 +24,7 @@ export function Connect() {
 
   return (
     <div className="connect">
-      <div className="connect-card glass">
+      <div className="connect-card">
         <div className="brand-mark big" />
         <h1>penumbra</h1>
         <p className="sub">a quiet, fast spotify client. sign in with your own spotify developer app.</p>
