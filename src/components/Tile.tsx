@@ -3,26 +3,30 @@ import { Icon } from "../ui";
 /** Cover tile with a glass sheen and a hover play button (umbra's game tile). */
 export function Tile({
   img,
+  art,
   title,
   sub,
   round,
   i = 0,
   onOpen,
   onPlay,
+  onMenu,
 }: {
   img?: string;
+  art?: React.ReactNode; // instead of a plain picture
   title: string;
   sub?: string;
   round?: boolean;
   i?: number;
   onOpen: () => void;
   onPlay?: () => void;
+  onMenu?: (e: React.MouseEvent) => void;
 }) {
   return (
-    <div className={"tile" + (round ? " round" : "")} style={{ ["--i" as string]: Math.min(i, 14) }} onClick={onOpen} role="button" tabIndex={0}
+    <div className={"tile" + (round ? " round" : "")} style={{ ["--i" as string]: Math.min(i, 14) }} onClick={onOpen} onContextMenu={onMenu} role="button" tabIndex={0}
       onKeyDown={(e) => e.key === "Enter" && onOpen()}>
       <div className="art">
-        {img ? <img src={img} alt="" loading="lazy" decoding="async" /> : <div className="art-blank"><Icon name="note" size={28} /></div>}
+        {art ?? (img ? <img src={img} alt="" loading="lazy" decoding="async" /> : <div className="art-blank"><Icon name="note" size={28} /></div>)}
         {onPlay && (
           <button
             className="play-fab"

@@ -8,13 +8,15 @@ with umbra's liquid glass dock, pointer effects and glass system.
 - search songs, albums, artists, playlists
 - library: playlists, saved albums, liked songs, followed artists
 - queue
-- album, playlist and artist pages
+- album and playlist pages
+- full artist pages: albums, mixtapes, eps, singles, compilations and features, and **all songs** on one page
+- **your own files:** walk through a folder on your computer like in a file explorer, play it, make playlists out of it. works without a login. see "files" below
 - **visuals** that hit with the music: a cursed star, blood, chrome bells or the fur of a beast, behind the app and on it. see "visuals" below
 - updates itself. see "updates" below
 - settings in six tabs:
   - **sound:** volume, volume curve (natural / linear), volume step, sleep timer (15–60 min or end of song)
   - **visuals:** the look, its colour, a switch for every single effect, how hard it hits, bright flashes, feeling the beat
-  - **playback:** take over on launch, seek step, refresh rate (live / balanced / saver)
+  - **playback:** take over on launch, seek step, refresh rate (live / balanced / saver), the folder with your files
   - **look:** low-usage mode, accent (album, monochrome or a fixed colour), colour strength, liquid glass (off = flat oled), animations, dock magnify, magnetic buttons, cursor glow, cover tilt, backdrop on/off, intensity and drift, interface scale, compact lists
   - **window:** fullscreen (f11), mini player (ctrl m), always on top, global hotkeys (media keys, ctrl alt space / arrows) that work in the background
   - **account:** sign out, updates, clear cache, reset settings
@@ -48,8 +50,28 @@ npm run tauri dev
 
 the first run compiles the rust side, which takes a minute or two. after that it starts in a couple of seconds.
 if you skipped `.env`, paste the client id on the sign-in screen, then press **sign in with spotify**. your browser opens; approve it and come back.
+**use without login** skips all of this and only plays files.
 
 release build: `npm run tauri build`.
+
+## files
+
+press the folder in the dock and pick the folder your music is in. double click goes into a folder, as deep as you
+like. the arrow (or alt ↑), the path at the top and "back" lead out again, to where you were.
+
+- **nothing gets scanned.** a folder is read when you open it, and only the names in it. tags and covers are read for
+  the rows on your screen, once you stop scrolling. a folder with 20,000 songs opens as fast as one with 20.
+- "find in here" looks through this folder and everything further down.
+- select with click, ctrl click, shift click, ctrl a or the arrow keys. right click for everything else.
+- **plays:** mp3, flac, m4a / aac, ogg, opus and wav, whatever the webview can decode. it can't decode wma, ape, wavpack,
+  alac or aiff: those are listed, but greyed out.
+- covers come from the file, or from a picture next to it (cover.jpg, folder.jpg and the like).
+- **playlists** hold files and folders in any order. they're plain `.m3u8` files in penumbra's data folder, so other players
+  can open them. moving or renaming a song breaks its place in a playlist, like anywhere else.
+- **they don't mix with spotify songs.** spotify's [developer policy](https://developer.spotify.com/policy) (section III)
+  doesn't allow combining its music with music from somewhere else. starting a file pauses spotify, and the other way round.
+- everything else works the same for both: media keys, hotkeys, sleep timer, mini player, visuals, eq.
+- penumbra only opens folders you picked, and nothing about them leaves your computer.
 
 ## effects (windows)
 
@@ -135,7 +157,7 @@ to try a branch before that, open its run of the check workflow (actions → che
 - **visuals cost nothing until you pick a look.** their code, shaders and pictures load only then. once they run, they draw every frame on the graphics card, so they're the one thing here that isn't light.
 - **without visuals, nothing ticks every frame in js.** the seek bar is one css transition per track or seek, and the clock updates once a second.
 - **pointer effects run at most once per frame**, and the cursor spotlight is a non-inherited css property, so moving over a long track list doesn't restyle every row.
-- **off-screen track rows skip layout and paint** (`content-visibility`).
+- **off-screen track rows skip layout and paint** (`content-visibility`). in lists of files they don't exist at all until you get there.
 - effects animate only transform, opacity or one colour.
 
 `npm run tauri dev` is the heavy way to run it: an unminified react dev build, strict-mode double renders, vite's hot reload client and a debug rust build. for real-world speed and memory use, build it with `npm run tauri build` and run the installer or exe from `src-tauri/target/release`.
@@ -146,7 +168,8 @@ spotify changed what development-mode apps can do in 2026. penumbra is written a
 
 - search returns at most 10 results per type per request (use "more" to page)
 - playlist tracklists are only shared for playlists you own or collaborate on. other playlists show their details and still play.
-- artist top tracks aren't available, so the artist page shows a search for the artist's songs instead
+- artist top tracks aren't available, so the artist page starts with what the search finds, or with the songs on the latest releases
+- an artist's releases come ten at a time, and spotify only answers that a limited number of times a day. so older ones load when you ask for them or scroll down to them, and the answers are kept (lists for a day, the songs on a release for a week). if it's used up, the page says when it opens again and shows what the search finds until then
 - background polling is gentle (every 5 s, slower when hidden, in eco mode, or when the sdk pushes state itself) to stay under the account-wide quota
 
 ## keyboard
@@ -158,11 +181,12 @@ spotify changed what development-mode apps can do in 2026. penumbra is written a
 | ctrl ↑ / ctrl ↓ | volume |
 | → / ← | seek 5 s |
 | m / s / r | mute / shuffle / repeat |
-| ctrl k or / | search |
+| ctrl k, ctrl f or / | search, or find in the folder you're in |
 | f11 | fullscreen, esc leaves it too |
 | ctrl m | mini player |
 | v | visuals on / off |
 | alt ← or backspace | back |
+| alt ↑ | up one folder |
 
 media keys work while the window is focused, and the sdk hands track info to the system media controls.
 
@@ -176,17 +200,21 @@ src/
   auth.ts         pkce sign-in and token refresh
   api.ts          web api client (refresh, retries, quota and premium detection, cache)
   player.ts       web playback sdk + spotify connect remote, polling, commands
+  discography.ts  everything an artist has put out, asked for bit by bit
+  keep.ts         answers from spotify that are kept for a while (indexeddb)
   keys.ts         shortcuts
   update.ts       when to look for a new version, and telling you about it
   visuals/        engine.ts runs a look: back.ts draws behind the app, front.ts on it, beat.ts follows the music.
                   parts.ts lists every effect, looks.ts what each look is made of
   fonts/          the headings of the looks (sil open font license)
-  components/     now-playing stage, seek / volume sliders, tiles, track list
-  pages/          home, search, library, album, playlist, artist, queue, settings, sign-in
+  files/          music files: files.ts reads folders, tags and covers, play.ts is their player and queue, mixes.ts their playlists
+  components/     now-playing stage, seek / volume sliders, tiles, track list, long lists, menu, dialog
+  pages/          home, search, library, album, playlist, artist, all songs, files, queue, settings, sign-in
 src-tauri/
   src/lib.rs      the window + a one-shot 127.0.0.1 listener for the oauth redirect
   src/apo.rs      writes the effects for equalizer apo
   src/listen.rs   penumbra's own sound output (windows), and src/beat.rs finds the hits in it
+  src/files.rs    lists folders, reads tags and covers, hands files to the player, saves playlists
   src/update.rs   finds, downloads and installs new versions
 ```
 

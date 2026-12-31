@@ -11,12 +11,44 @@ export class ApiError extends Error {
 }
 
 /** null = unknown, false = the account can't control playback (not premium). */
-export const account = createStore<{ premium: boolean | null; quota: boolean }>({ premium: null, quota: false });
+export const account = createStore<{ premium: boolean | null }>({ premium: null });
 
 const BASE = "https://api.spotify.com/v1";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+// Every kind of question has its own limit per day. Once one is used up there's no
+// point in asking again before it opens, so that's remembered, also after a restart.
+const SHUT = "penumbra.shut";
+const kindOf = (path: string) => path.replace(BASE, "").replace(/\?.*$/, "").replace(/^\/(albums|artists|playlists|tracks|users)\/[^/]+/, "/$1/*");
+function shutUntil(kind: string): number {
+  try {
+    return JSON.parse(localStorage.getItem(SHUT) || "{}")[kind] ?? 0;
+  } catch {
+    return 0;
+  }
+}
+function shut(kind: string, seconds: number) {
+  let all: Record<string, number> = {};
+  try {
+    all = JSON.parse(localStorage.getItem(SHUT) || "{}");
+  } catch {
+    /* starts over */
+  }
+  for (const k in all) if (all[k] < Date.now()) delete all[k];
+  all[kind] = Date.now() + seconds * 1000;
+  localStorage.setItem(SHUT, JSON.stringify(all));
+}
+function usedUp(until: number) {
+  const at = new Date(until);
+  const day = at.toDateString() === new Date().toDateString() ? "" : " tomorrow";
+  return new ApiError(429, `spotify only allows this so many times a day, and that's used up. it should open again${day} around ${at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`, "QUOTA_EXCEEDED");
+}
+export const isUsedUp = (e: unknown) => e instanceof ApiError && e.reason === "QUOTA_EXCEEDED";
+
 export async function api<T = unknown>(path: string, init: RequestInit & { json?: unknown } = {}, attempt = 0, fresh = false): Promise<T> {
+  const kind = kindOf(path);
+  const asks = !init.method || init.method === "GET";
+  if (asks && shutUntil(kind) > Date.now()) throw usedUp(shutUntil(kind));
   const token = await getToken(fresh);
   const { json, ...rest } = init;
   const res = await fetch(path.startsWith("http") ? path : BASE + path, {
@@ -47,12 +79,14 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
     return api<T>(path, init, 1, true);
   }
   if (res.status === 429) {
-    if (reason === "QUOTA_EXCEEDED") {
-      account.set({ quota: true });
-      throw new ApiError(429, "spotify's developer quota for this app is used up for now, try again later", reason);
+    const after = Number(res.headers.get("Retry-After")) || 0;
+    if (reason === "QUOTA_EXCEEDED" || after > 60) {
+      const wait = after || 3600; // it doesn't always say when
+      if (asks) shut(kind, wait);
+      throw usedUp(Date.now() + wait * 1000);
     }
     if (attempt < 2) {
-      const wait = Math.min(8, Number(res.headers.get("Retry-After")) || 1);
+      const wait = Math.min(8, after || 1);
       await sleep(wait * 1000);
       return api<T>(path, init, attempt + 1);
     }

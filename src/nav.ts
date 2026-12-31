@@ -8,7 +8,9 @@ export type Route =
   | { page: "settings"; tab?: string }
   | { page: "album"; id: string }
   | { page: "playlist"; id: string }
-  | { page: "artist"; id: string };
+  | { page: "artist"; id: string; songs?: boolean } // songs: every single one
+  | { page: "files"; path?: string; tab?: "playlists" } // no path: the picked folder
+  | { page: "mix"; id: string }; // a playlist of files
 export type LibTab = "playlists" | "albums" | "songs" | "artists";
 
 export const nav = createStore<{ route: Route; back: Route[] }>({ route: { page: "home" }, back: [] });

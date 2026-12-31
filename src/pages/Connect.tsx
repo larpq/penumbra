@@ -52,6 +52,10 @@ export function Connect() {
         {busy && <p className="muted small">finish signing in in the browser window that just opened.</p>}
         {err && <p className="err">{err}</p>}
         <p className="muted small">playback needs spotify premium. penumbra only talks to spotify's official web api and web playback sdk.</p>
+
+        <div className="or"><span>or</span></div>
+        <button className="btn lg" onClick={() => auth.set({ guest: true })}><Icon name="folder" size={16} /> use without login</button>
+        <p className="muted small">only plays the music files on this computer. you can sign in later in settings.</p>
       </div>
     </div>
   );

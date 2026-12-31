@@ -24,6 +24,7 @@ const SCOPES = [
 type Tokens = { access: string; refresh: string; expires: number };
 const KEY = "penumbra.auth";
 const CID = "penumbra.client_id";
+const GUEST = "penumbra.guest";
 
 function loadTokens(): Tokens | null {
   try {
@@ -33,15 +34,19 @@ function loadTokens(): Tokens | null {
   }
 }
 
-export const auth = createStore<{ tokens: Tokens | null; clientId: string }>({
+/** guest: penumbra is used without spotify, only for music files on this computer. */
+export const auth = createStore<{ tokens: Tokens | null; clientId: string; guest: boolean }>({
   tokens: loadTokens(),
+  guest: !!localStorage.getItem(GUEST),
   clientId: localStorage.getItem(CID) || (import.meta.env.VITE_SPOTIFY_CLIENT_ID as string | undefined) || "",
 });
 auth.sub(() => {
-  const { tokens, clientId } = auth.get();
+  const { tokens, clientId, guest } = auth.get();
   if (tokens) localStorage.setItem(KEY, JSON.stringify(tokens));
   else localStorage.removeItem(KEY);
   if (clientId) localStorage.setItem(CID, clientId);
+  if (guest) localStorage.setItem(GUEST, "1");
+  else localStorage.removeItem(GUEST);
 });
 
 const b64url = (b: ArrayBuffer | Uint8Array) =>
@@ -100,7 +105,7 @@ export async function login(clientId: string) {
     client_id: clientId,
     code_verifier: verifier,
   });
-  auth.set({ tokens });
+  auth.set({ tokens, guest: false });
 }
 
 let refreshing: Promise<string> | null = null;
@@ -129,6 +134,6 @@ export async function getToken(force = false): Promise<string> {
 }
 
 export function logout() {
-  auth.set({ tokens: null });
+  auth.set({ tokens: null, guest: false });
   sessionStorage.clear();
 }

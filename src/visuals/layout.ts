@@ -2,9 +2,9 @@ import type { Corners, Rect } from "./scene";
 
 export const NONE: Rect = { x: 0, y: 0, w: 0, h: 0, r: [0, 0, 0, 0] };
 
-const COVERS = ".stage-art, .hero-icon, .tile .art, .track-cover, .look, .connect-card";
+const COVERS = ".stage-art, .hero-icon, .tile .art, .track-cover, .folder-art, .look, .connect-card";
 const PANELS = ".hero, .main .panel, .main .toolbar";
-const WRITING = ".brand, .winbtn, .main h1, .main h2, .main .sub, .main .eyebrow, .main .desc, .main .stats, .main .muted, .main .label, .main .help, .tile .name, .tile .meta, .row .title, .row .hint, .track-album, .track-dur, .track-idx, .top-name, .stage-meta, .seek-times, .ctl, .volume .icon-btn, .range-val, .look > span, .part, .empty, .band-val, .band-hz, .notice, .upnext-head, .connect-card > *";
+const WRITING = ".brand, .winbtn, .main h1, .main h2, .main .sub, .main .eyebrow, .main .desc, .main .stats, .main .muted, .main .label, .main .help, .tile .name, .tile .meta, .row .title, .row .hint, .track-album, .track-dur, .track-idx, .folder-name, .crumbs a, .crumbs b, .top-name, .stage-meta, .seek-times, .ctl, .volume .icon-btn, .range-val, .look > span, .part, .empty, .band-val, .band-hz, .notice, .upnext-head, .connect-card > *";
 const CONTROLS = ".main .btn, .main .input, .seg, .chip, .pad, .slider-track, .toggle, .swatch, .meter, kbd";
 
 /** Finds the parts of the app the effects hold on to. `rig` is held still while measuring. */

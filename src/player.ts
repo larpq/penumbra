@@ -2,8 +2,10 @@
 // the Web Playback SDK (needs Premium and a webview with DRM). When that
 // device is active, state comes from SDK events; otherwise penumbra acts as
 // a remote for whatever device is playing, through the Web API.
+// Files from this computer have a player of their own (src/files/play.ts).
+// While that one has the stage, every button in here goes to it.
 import { account, api, ApiError, errText, idOf } from "./api";
-import { getToken } from "./auth";
+import { auth, getToken } from "./auth";
 import { settings } from "./settings";
 import { createStore } from "./store";
 import { toast } from "./toast";
@@ -25,6 +27,7 @@ export type PState = {
   repeat: Repeat;
   volume: number; // 0..1 slider position (the volume curve maps it to loudness)
   device: Device | null; // the active device, ours or remote
+  files: boolean; // it's a file from this computer, spotify has nothing to do with it
   busy: boolean;
 };
 
@@ -41,6 +44,7 @@ export const player = createStore<PState>({
   repeat: "off",
   volume: Number(localStorage.getItem("penumbra.volume") ?? 0.6),
   device: null,
+  files: false,
   busy: false,
 });
 
@@ -49,14 +53,57 @@ let sdkPlayer: Spotify.Player | null = null;
 /** Slider position -> loudness. "natural" follows how loudness is heard, so the low end isn't all jumps. */
 const loud = (p: number) => (settings.get().volume_curve === "natural" ? p * p : p);
 const pos = (a: number) => (settings.get().volume_curve === "natural" ? Math.sqrt(a) : a);
+/** The sound comes out of this window. */
 export const isLocal = () => {
   const s = player.get();
-  return !!s.localId && s.device?.id === s.localId;
+  return s.files || (!!s.localId && s.device?.id === s.localId);
 };
+/** A song that's a file on this computer. */
+export const isFile = (t: { uri: string } | null | undefined) => !!t?.uri.startsWith("file:");
 export const livePosition = () => {
   const s = player.get();
   return s.paused ? s.position : Math.min(s.duration || Infinity, s.position + (performance.now() - s.stamp));
 };
+
+// ---- Files from this computer -------------------------------------------
+
+export type Source = {
+  toggle: () => void;
+  next: () => void;
+  previous: () => void;
+  seek: (ms: number) => void;
+  volume: (loudness: number) => void;
+  shuffle: (on: boolean) => void;
+  stop: () => void;
+};
+let source: Source | null = null;
+let since = 0;
+const ownVolume = () => Number(localStorage.getItem("penumbra.volume") ?? 0.6);
+
+/** `s` takes the stage. Only one thing plays at a time, so spotify goes quiet. */
+export function handTo(s: Source) {
+  if (source === s) return;
+  const was = player.get();
+  const remote = !!was.device && was.device.id !== was.localId;
+  source = s;
+  since = performance.now();
+  if (!was.paused && was.device) {
+    if (remote) api(`/me/player/pause${q(was.device.id)}`, { method: "PUT" }).catch(() => {});
+    else sdkPlayer?.pause().catch(() => {});
+  }
+  // The volume of a phone or a speaker isn't the one to use here.
+  player.set({ files: true, contextUri: null, ...(remote ? { device: null, volume: ownVolume() } : {}) });
+  s.volume(loud(player.get().volume));
+}
+
+/** Spotify gets its turn back. */
+function takeBack() {
+  if (!source) return;
+  source.stop();
+  source = null;
+  player.set({ files: false, paused: true });
+  sdkPlayer?.setVolume(loud(player.get().volume)).catch(() => {});
+}
 
 // ---- SDK --------------------------------------------------------------
 
@@ -88,6 +135,13 @@ export function startSdk() {
     p.addListener("playback_error", (e) => toast(`playback error: ${e.message.toLowerCase()}`, "bad"));
     p.addListener("autoplay_failed", () => toast("click play to start audio", "info"));
     p.addListener("player_state_changed", (st) => {
+      if (source) {
+        if (!st || st.paused) return;
+        // Still going right after the switch: it hasn't heard yet. Later on it means
+        // that somebody started spotify in here from another device.
+        if (performance.now() - since < 2500) return void p.pause().catch(() => {});
+        takeBack();
+      }
       if (!st) {
         // Our device stopped being the active one.
         if (isLocal()) player.set({ device: null });
@@ -154,10 +208,11 @@ let pollTimer = 0;
 let inflight = false;
 
 export async function refresh() {
-  if (inflight) return;
+  if (inflight || source || !auth.get().tokens) return;
   inflight = true;
   try {
     const r = await api<PlaybackResponse>("/me/player?additional_types=episode");
+    if (source) return;
     if (!r) {
       if (!isLocal()) player.set({ device: null, paused: true });
       return;
@@ -222,6 +277,7 @@ function target(): string | null {
 const q = (id: string | null) => (id ? `?device_id=${id}` : "");
 
 async function run(fn: () => Promise<unknown>) {
+  if (!auth.get().tokens) return;
   try {
     await fn();
   } catch (e) {
@@ -230,6 +286,8 @@ async function run(fn: () => Promise<unknown>) {
     } else if (e instanceof ApiError && e.reason === "PREMIUM_REQUIRED") {
       toast("playback needs spotify premium. browsing still works.", "bad");
     } else toast(errText(e), "bad");
+    // Coming from files, their last song would still be standing there.
+    if (!source && isFile(player.get().track)) player.set({ track: null, position: 0, duration: 0 });
     refresh();
   }
 }
@@ -240,7 +298,9 @@ export function unlockAudio() {
 }
 
 export function togglePlay() {
+  if (source) return source.toggle();
   const s = player.get();
+  if (!auth.get().tokens) return toast("nothing is playing yet, open a song from your files", "info");
   unlockAudio();
   if (isLocal() && sdkPlayer) {
     player.set({ paused: !s.paused, position: livePosition(), stamp: performance.now() });
@@ -265,6 +325,7 @@ export function pause() {
 }
 
 export function next() {
+  if (source) return source.next();
   if (isLocal() && sdkPlayer) return run(() => sdkPlayer!.nextTrack());
   return run(async () => {
     await api(`/me/player/next${q(target())}`, { method: "POST" });
@@ -275,6 +336,7 @@ export function next() {
 export function previous() {
   // Like every player: restart the track unless we're near its start.
   if (livePosition() > 3500) return seek(0);
+  if (source) return source.previous();
   if (isLocal() && sdkPlayer) return run(() => sdkPlayer!.previousTrack());
   return run(async () => {
     await api(`/me/player/previous${q(target())}`, { method: "POST" });
@@ -286,6 +348,7 @@ export function seek(ms: number) {
   const s = player.get();
   ms = Math.max(0, Math.min(s.duration || ms, ms));
   player.set({ position: ms, stamp: performance.now() });
+  if (source) return source.seek(ms);
   if (isLocal() && sdkPlayer) return run(() => sdkPlayer!.seek(ms));
   return run(() => api(`/me/player/seek?position_ms=${Math.round(ms)}${target() ? `&device_id=${target()}` : ""}`, { method: "PUT" }));
 }
@@ -296,6 +359,7 @@ export function setVolume(v: number) {
   v = Math.max(0, Math.min(1, v));
   player.set({ volume: v });
   localStorage.setItem("penumbra.volume", String(v));
+  if (source) return source.volume(loud(v));
   if (isLocal() && sdkPlayer) {
     sdkPlayer.setVolume(loud(v)).catch(() => {});
     return;
@@ -320,6 +384,7 @@ export function toggleMute() {
 export function toggleShuffle() {
   const on = !player.get().shuffle;
   player.set({ shuffle: on });
+  if (source) return source.shuffle(on);
   return run(() => api(`/me/player/shuffle?state=${on}${target() ? `&device_id=${target()}` : ""}`, { method: "PUT" }));
 }
 
@@ -327,6 +392,7 @@ export function cycleRepeat() {
   const cur = player.get().repeat;
   const nxt = REPEAT[(REPEAT.indexOf(cur) + 1) % 3];
   player.set({ repeat: nxt });
+  if (source) return;
   return run(() => api(`/me/player/repeat?state=${nxt}${target() ? `&device_id=${target()}` : ""}`, { method: "PUT" }));
 }
 
@@ -349,6 +415,10 @@ export function playUris(uris: string[], index = 0) {
 
 function startPlay(body: Record<string, unknown>) {
   return run(async () => {
+    if (source) {
+      takeBack();
+      if (!player.get().localId) await refresh(); // it may still be open on another device
+    }
     const s = player.get();
     const dev = s.device?.id ?? s.localId;
     if (!dev) throw new ApiError(404, "no active device", "NO_ACTIVE_DEVICE");
@@ -363,6 +433,7 @@ function startPlay(body: Record<string, unknown>) {
 }
 
 export function addToQueue(uri: string, name?: string) {
+  if (source) return toast("spotify songs can't join a queue of files. play one, and the queue is spotify's again", "info");
   return run(async () => {
     await api(`/me/player/queue?uri=${encodeURIComponent(uri)}${target() ? `&device_id=${target()}` : ""}`, { method: "POST" });
     toast(name ? `added "${name.toLowerCase()}" to the queue` : "added to the queue", "good");
@@ -378,9 +449,15 @@ export async function transfer(id: string, play: boolean) {
   await api("/me/player", { method: "PUT", json: { device_ids: [id], play } });
   soon();
 }
-export const transferTo = (id: string) => run(() => transfer(id, !player.get().paused || !player.get().device));
+export const transferTo = (id: string) =>
+  run(async () => {
+    const play = !!source || !player.get().paused || !player.get().device;
+    takeBack();
+    await transfer(id, play);
+  });
 
 export function stopSdk() {
+  takeBack();
   sdkPlayer?.disconnect();
   sdkPlayer = null;
   document.getElementById("spotify-sdk")?.remove();

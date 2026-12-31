@@ -1,5 +1,6 @@
 // In-app keyboard shortcuts. Media keys also work while the window is focused,
 // and the SDK hands the system media controls (media session) the track.
+import { auth } from "./auth";
 import { cycleRepeat, livePosition, next, nudgeVolume, player, previous, seek, toggleMute, togglePlay, toggleShuffle } from "./player";
 import { goBack, goTop } from "./nav";
 import { settings } from "./settings";
@@ -15,14 +16,25 @@ export const SHORTCUTS: [string, string][] = [
   ["m", "mute"],
   ["s", "shuffle"],
   ["r", "repeat"],
-  ["ctrl k  or  /", "search"],
-  ["alt ←  or  backspace", "back"],
+  ["ctrl k, ctrl f  or  /", "search (on the files page: in that folder)"],
+  ["alt ↑", "up one folder"],
+  ["alt ←  or  backspace", "back (or the back button of your mouse)"],
   ["f11", "fullscreen (esc leaves it too)"],
   ["ctrl m", "mini player"],
   ["v", "visuals on / off"],
 ];
 
+function toSearch() {
+  // The files page has a field of its own. From there, once more goes to spotify's.
+  const own = document.querySelector<HTMLInputElement>(".find input");
+  if (own && (own !== document.activeElement || !auth.get().tokens)) return own.focus(), own.select();
+  if (!auth.get().tokens) return;
+  goTop({ page: "search" });
+  setTimeout(() => document.querySelector<HTMLInputElement>(".search input")?.focus(), 30);
+}
+
 export function installShortcuts() {
+  window.addEventListener("mouseup", (e) => e.button === 3 && goBack());
   window.addEventListener("keydown", (e) => {
     const el = e.target as HTMLElement;
     const typing = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el.isContentEditable;
@@ -46,11 +58,9 @@ export function installShortcuts() {
       toggleMini();
       return;
     }
-    if (mod && e.key.toLowerCase() === "k") {
+    if (mod && ["k", "f"].includes(e.key.toLowerCase())) {
       e.preventDefault();
-      goTop({ page: "search" });
-      setTimeout(() => document.querySelector<HTMLInputElement>(".search input")?.focus(), 30);
-      return;
+      return toSearch();
     }
     if (typing) {
       if (e.key === "Escape") el.blur();
@@ -58,6 +68,7 @@ export function installShortcuts() {
     }
     if (e.key === "Escape" && full.get().on) return void toggleFull(false);
     if (e.altKey && e.key === "ArrowLeft") return goBack();
+    if (e.altKey && e.key === "ArrowUp") return document.querySelector<HTMLElement>(".way > .btn:first-child")?.click();
 
     switch (e.key) {
       case " ":
@@ -86,9 +97,7 @@ export function installShortcuts() {
         return goBack();
       case "/":
         e.preventDefault();
-        goTop({ page: "search" });
-        setTimeout(() => document.querySelector<HTMLInputElement>(".search input")?.focus(), 30);
-        return;
+        return toSearch();
     }
     if (mod || e.altKey) return;
     switch (e.key.toLowerCase()) {

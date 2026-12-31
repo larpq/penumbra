@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { bust, cached, pick } from "../api";
+import { forget } from "../keep";
 import { auth, logout, REDIRECT_URI } from "../auth";
 import { SWATCHES } from "../colour";
 import { Choice, pct, Range, Row } from "../components/Setting";
@@ -10,6 +11,7 @@ import { DEFAULTS, settings, type Settings as S } from "../settings";
 import { cancelSleep, sleep, sleepAfterTrack, sleepIn } from "../sleep";
 import { toast } from "../toast";
 import type { Me } from "../types";
+import { base, findRoot, pickRoot, root } from "../files/files";
 import { installUpdate, lookForUpdate, update } from "../update";
 import { Icon, Toggle } from "../ui";
 import { full, GLOBAL_KEYS, mini, toggleFull, toggleMini } from "../window";
@@ -101,23 +103,38 @@ function Sound({ s, set, setTab }: P & { setTab: (t: Tab) => void }) {
 }
 
 function Playback({ s, set }: P) {
+  const signedIn = auth.use((x) => !!x.tokens);
+  const music = root.use((x) => x.is);
+  useEffect(() => void findRoot(), []);
   return (
     <>
       <h2>playback</h2>
       <div className="panel rows">
-        <Row label="take over on launch" help="when penumbra opens, move playback here from your other devices.">
-          <Toggle on={s.take_over} onChange={(v) => set({ take_over: v })} />
-        </Row>
+        {signedIn && (
+          <Row label="take over on launch" help="when penumbra opens, move playback here from your other devices.">
+            <Toggle on={s.take_over} onChange={(v) => set({ take_over: v })} />
+          </Row>
+        )}
         <Row label="seek step" help="how far → and ← jump.">
           <Choice value={s.seek_step} options={[[5000, "5s"], [10000, "10s"], [15000, "15s"], [30000, "30s"]]} onChange={(v) => set({ seek_step: v })} />
         </Row>
       </div>
-      <h2>sync</h2>
+      <h2>files</h2>
       <div className="panel rows">
-        <Row label="refresh rate" help={<>how often penumbra checks what's playing on other devices. live feels instant but uses more of your developer app's request quota; saver is gentlest. when penumbra itself is playing it gets updates pushed and barely polls.</>}>
-          <Choice value={s.refresh} options={[["live", "live"], ["balanced", "balanced"], ["saver", "saver"]]} onChange={(v) => set({ refresh: v })} />
+        <Row label={music ? base(music.path) : "music folder"} help={music ? `${music.path}${music.there ? "" : ", not there right now"}` : "the folder with the music on this computer. see it under files in the dock."}>
+          <button className="btn sm" onClick={pickRoot}><Icon name="folder" size={14} /> {music ? "pick another folder" : "pick a folder"}</button>
         </Row>
       </div>
+      {signedIn && (
+        <>
+          <h2>sync</h2>
+          <div className="panel rows">
+            <Row label="refresh rate" help={<>how often penumbra checks what's playing on other devices. live feels instant but uses more of your developer app's request quota; saver is gentlest. when penumbra itself is playing it gets updates pushed and barely polls.</>}>
+              <Choice value={s.refresh} options={[["live", "live"], ["balanced", "balanced"], ["saver", "saver"]]} onChange={(v) => set({ refresh: v })} />
+            </Row>
+          </div>
+        </>
+      )}
     </>
   );
 }
@@ -259,23 +276,30 @@ function Updates({ s, set }: P) {
 
 function Account({ s, set }: P) {
   const clientId = auth.use((x) => x.clientId);
-  const me = useLoad(() => cached<Me>("/me", 600_000), [], "/me");
+  const signedIn = auth.use((x) => !!x.tokens);
+  const me = useLoad(async () => (signedIn ? await cached<Me>("/me", 600_000) : null), [], "/me");
   return (
     <>
       <h2>account</h2>
       <div className="panel rows">
-        <Row label={me.data?.display_name?.toLowerCase() ?? "signed in"} help={`client id ${clientId.slice(0, 6)}…${clientId.slice(-4)} · redirect ${REDIRECT_URI}`}>
-          <div className="flex">
-            {pick(me.data?.images, 64) && <img className="avatar" src={pick(me.data?.images, 64)} alt="" width={32} height={32} />}
-            <button className="btn sm danger" onClick={() => { stopSdk(); logout(); }}><Icon name="out" size={14} /> sign out</button>
-          </div>
-        </Row>
+        {signedIn ? (
+          <Row label={me.data?.display_name?.toLowerCase() ?? "signed in"} help={`client id ${clientId.slice(0, 6)}…${clientId.slice(-4)} · redirect ${REDIRECT_URI}`}>
+            <div className="flex">
+              {pick(me.data?.images, 64) && <img className="avatar" src={pick(me.data?.images, 64)} alt="" width={32} height={32} />}
+              <button className="btn sm danger" onClick={() => { stopSdk(); logout(); }}><Icon name="out" size={14} /> sign out</button>
+            </div>
+          </Row>
+        ) : (
+          <Row label="no login" help="penumbra only plays the music files on this computer. sign in to get spotify too, your files and playlists stay.">
+            <button className="btn sm" onClick={() => auth.set({ guest: false })}><Icon name="key" size={14} /> sign in with spotify</button>
+          </Row>
+        )}
       </div>
       <Updates s={s} set={set} />
       <h2>data</h2>
       <div className="panel rows">
         <Row label="clear cache" help="forget cached pages and library so they load fresh from spotify.">
-          <button className="btn sm" onClick={() => { bust("/"); toast("cache cleared", "good"); }}><Icon name="refresh" size={14} /> clear</button>
+          <button className="btn sm" onClick={() => { bust("/"); forget(); toast("cache cleared", "good"); }}><Icon name="refresh" size={14} /> clear</button>
         </Row>
         <Row label="reset settings" help="put every setting back to its default. you stay signed in.">
           <button className="btn sm danger" onClick={() => { settings.set(DEFAULTS); toast("settings reset", "good"); }}>reset</button>

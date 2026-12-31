@@ -1,7 +1,7 @@
 //! penumbra's native side is deliberately tiny: the window, a one-shot
 //! loopback listener that catches Spotify's OAuth redirect, the bridge to
-//! Equalizer APO, the ears for the visuals and the updater. Everything else
-//! (Web API, Web Playback SDK) runs in the webview.
+//! Equalizer APO, the ears for the visuals, music files on this computer and
+//! the updater. Everything else (Web API, Web Playback SDK) runs in the webview.
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -13,6 +13,7 @@ use tauri_plugin_opener::OpenerExt;
 mod apo;
 #[cfg_attr(not(windows), allow(dead_code))] // its only listener so far is on windows
 mod beat;
+mod files;
 mod listen;
 mod update;
 
@@ -130,9 +131,16 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_global_shortcut::Builder::new().build()).plugin(tauri_plugin_updater::Builder::new().build());
     builder
         .manage(update::Waiting::default())
+        .manage(files::Files::default())
+        .register_asynchronous_uri_scheme_protocol(files::SCHEME, |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            tauri::async_runtime::spawn_blocking(move || responder.respond(files::serve(&app, &request)));
+        })
         .invoke_handler(tauri::generate_handler![
             oauth_login, fx_status, fx_apply, fx_remove, open_external,
             listen::listen_start, listen::listen_stop,
+            files::files_folder, files::files_pick, files::files_open, files::files_below, files::files_find, files::files_show, files::files_tags,
+            files::mix_all, files::mix_open, files::mix_save, files::mix_delete,
             update::update_fetch, update::update_install,
         ])
         .build(tauri::generate_context!())

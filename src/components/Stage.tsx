@@ -1,7 +1,11 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { account, api, errText, pick } from "../api";
+import { auth } from "../auth";
 import { go } from "../nav";
-import { cycleRepeat, devices, next, player, previous, setVolume, toggleMute, togglePlay, toggleShuffle, transferTo } from "../player";
+import { Cover } from "../files/Cover";
+import { base, parent, pathOf, stem, useTags } from "../files/files";
+import { comesNext, queue } from "../files/play";
+import { cycleRepeat, devices, isFile, next, player, previous, setVolume, toggleMute, togglePlay, toggleShuffle, transferTo } from "../player";
 import { settings } from "../settings";
 import { cancelSleep, sleep } from "../sleep";
 import { apo, fx } from "../effects";
@@ -22,6 +26,9 @@ export function Stage() {
   const sdk = player.use((s) => s.sdk);
   const premium = account.use((s) => s.premium);
   const device = player.use((s) => s.device);
+  const file = isFile(track);
+  const files = player.use((s) => s.files);
+  const signedIn = auth.use((s) => !!s.tokens);
   const art = pick(track?.album?.images ?? track?.images, 600);
 
   return (
@@ -37,13 +44,13 @@ export function Stage() {
         <div className="grow meta-in" key={track?.uri ?? "none"}>
           <div className="stage-title" title={track?.name}>
             {track ? (
-              <a onClick={() => track.album?.id && go({ page: "album", id: track.album.id })}>{track.name}</a>
+              <a onClick={() => (file ? go({ page: "files", path: parent(pathOf(track.uri)) }) : track.album?.id && go({ page: "album", id: track.album.id }))}>{track.name}</a>
             ) : (
               "nothing playing"
             )}
           </div>
           <div className="stage-artist">
-            {track?.artists?.map((a, i) => (
+            {file ? track!.artists[0]?.name ?? track!.album?.name : track?.artists?.map((a, i) => (
               <span key={a.uri || i}>
                 {i > 0 && ", "}
                 <a onClick={() => a.id && go({ page: "artist", id: a.id })}>{a.name}</a>
@@ -51,7 +58,7 @@ export function Stage() {
             )) ?? <span className="muted">pick something to play</span>}
           </div>
         </div>
-        {track && track.type !== "episode" && <Save uri={track.uri} what="liked songs" />}
+        {track && !file && track.type !== "episode" && <Save uri={track.uri} what="liked songs" />}
       </div>
 
       <Seek />
@@ -80,11 +87,11 @@ export function Stage() {
         <Slider label="volume" className="vol-bar" value={volume} onInput={setVolume} onCommit={setVolume} />
       </div>
 
-      <DevicePicker device={device} />
+      {signedIn ? <DevicePicker device={device} files={files} /> : files && <div className="device"><div className="chip device-btn"><span className="dot good" /> playing files on this computer</div></div>}
       <FxChip />
       <SleepChip />
 
-      {premium === false || sdk === "premium" ? (
+      {files || !signedIn ? null : premium === false || sdk === "premium" ? (
         <div className="notice bad">
           <b>spotify premium is required for playback.</b> spotify only lets premium accounts play or control music from apps like this one. browsing your library and search still work.
         </div>
@@ -94,14 +101,14 @@ export function Stage() {
         </div>
       ) : null}
 
-      <UpNext />
+      {files ? <UpNextFiles /> : <UpNext />}
     </aside>
   );
 }
 
 const devIcon = (t: string) => (/smartphone|tablet/i.test(t) ? "phone" : /computer/i.test(t) ? "computer" : "device");
 
-function DevicePicker({ device }: { device: Device | null }) {
+function DevicePicker({ device, files }: { device: Device | null; files: boolean }) {
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<Device[] | null>(null);
   const localId = player.use((s) => s.localId);
@@ -119,7 +126,7 @@ function DevicePicker({ device }: { device: Device | null }) {
     return () => window.removeEventListener("pointerdown", close);
   }, [open]);
 
-  const here = device?.id && device.id === localId;
+  const here = !files && device?.id && device.id === localId;
   const all = list ?? [];
   // Make sure our own device shows even before Spotify lists it.
   if (list && localId && !all.some((d) => d.id === localId)) all.unshift({ id: localId, name: "penumbra", type: "Computer", is_active: false, volume_percent: null });
@@ -127,12 +134,12 @@ function DevicePicker({ device }: { device: Device | null }) {
   return (
     <div className="device" ref={ref}>
       <button className="chip device-btn" onClick={() => setOpen(!open)}>
-        <span className={"dot" + (device ? " good" : "")} />
-        {device ? (here ? "playing on this computer" : `playing on ${device.name.toLowerCase()}`) : "no active device"}
+        <span className={"dot" + (device || files ? " good" : "")} />
+        {files ? "playing files on this computer" : device ? (here ? "playing on this computer" : `playing on ${device.name.toLowerCase()}`) : "no active device"}
       </button>
       {open && (
         <div className="menu up">
-          <div className="menu-head">connect to a device</div>
+          <div className="menu-head">{files ? "back to spotify, on" : "connect to a device"}</div>
           {!list ? (
             <div className="menu-item"><Spinner /></div>
           ) : all.length === 0 ? (
@@ -146,7 +153,7 @@ function DevicePicker({ device }: { device: Device | null }) {
                 }}>
                 <Icon name={d.id === localId ? "computer" : devIcon(d.type)} size={16} />
                 <span className="grow">{d.id === localId ? "this computer (penumbra)" : d.name.toLowerCase()}</span>
-                {(d.is_active || d.id === device?.id) && <Icon name="check" size={14} />}
+                {!files && (d.is_active || d.id === device?.id) && <Icon name="check" size={14} />}
               </button>
             ))
           )}
@@ -161,7 +168,7 @@ function UpNext() {
   const eco = settings.use((s) => s.eco);
   const [items, setItems] = useState<Track[]>([]);
   useEffect(() => {
-    if (!uri || eco) return setItems([]);
+    if (!uri || eco || !auth.get().tokens) return setItems([]);
     let live = true;
     const t = setTimeout(() => {
       api<{ queue: Track[] }>("/me/player/queue")
@@ -185,6 +192,29 @@ function UpNext() {
           <div className="grow">
             <div className="title">{t.name}</div>
             <div className="hint">{t.artists?.map((a) => a.name).join(", ") ?? t.show?.name}</div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function UpNextFiles() {
+  const next = queue.use((q) => q);
+  const songs = useMemo(() => comesNext(next, 3).map((path) => ({ path, at: 0 })), [next]);
+  const known = useTags(songs);
+  if (!songs.length) return null;
+  return (
+    <div className="upnext">
+      <div className="upnext-head">
+        up next <a onClick={() => go({ page: "queue" })}>queue</a>
+      </div>
+      {songs.map(({ path }, i) => (
+        <div className="upnext-row" key={path + i}>
+          <div className="track-cover"><Cover path={path} px={96} /></div>
+          <div className="grow">
+            <div className="title">{known(path)?.title ?? stem(path)}</div>
+            <div className="hint">{known(path)?.artist ?? base(parent(path))}</div>
           </div>
         </div>
       ))}
