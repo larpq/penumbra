@@ -1,8 +1,9 @@
 import facing from "./splash-light.webp";
 import shape from "./splash-shape.webp";
 import { beat } from "./beat";
-import { Program, Quads, type GL, type Target } from "./gl";
+import { Program, Quads, type GL } from "./gl";
 import { clamp, rnd, type Scene } from "./scene";
+import type { Sheet } from "./things/common";
 import { WET } from "./wet";
 
 /**
@@ -31,7 +32,7 @@ void main() {
 
 const LIT = `
 in vec2 vC; flat in vec4 vB; flat in vec2 vR; out vec4 o;
-uniform sampler2D uShape, uFacing, uMask; uniform vec2 uRes; uniform vec3 uDeep, uThin, uTint; uniform float uMetal, uKick;
+uniform sampler2D uShape, uFacing, uMask; uniform vec2 uRes; uniform vec3 uDeep, uThin, uTint, uKind; uniform float uKick;
 ${WET}
 vec2 cell(vec2 c, float i) { return (vec2(min(i, ${FRAMES - 1}.), vB.x) + clamp(c * .5 + .5, .006, .994)) / vec2(${FRAMES}., ${REACH.length}.); }
 void main() {
@@ -41,7 +42,7 @@ void main() {
   // its shadow on the app, further away the more it has risen
   vec2 d = vec2(.035, .075) * (.5 + vB.y * .12); d = vec2(d.x * vR.x + d.y * vR.y, d.y * vR.x - d.x * vR.y); d.x *= vB.w;
   float drop = textureLod(uShape, cell(c - d, i), 2.2 + .12 * vB.y).r;
-  o = vec4(0, 0, 0, drop * .5 * vB.z);
+  o = vec4(0, 0, 0, drop * (.5 - .32 * uKind.y - .28 * uKind.z) * vB.z);
   float s = mix(texture(uShape, u).r, texture(uShape, v).r, k), a = smoothstep(.24, .58, s);
   if (a > .004) {
     vec3 f = mix(texture(uFacing, u).rgb, texture(uFacing, v).rgb, k) * 2. - 1.;
@@ -50,8 +51,8 @@ void main() {
     float l = length(n); if (l > .96) n *= .96 / l;
     float t = f.z * .5 + .5; t = .45 + t * t * 13.;
     float sh = mix(.22, 1.15, smoothstep(.12, .85, length(c)));              // the inside of the crown is dark
-    vec4 b = wet(vec3(n, sqrt(1. - dot(n, n))), t, sh, .010, uDeep, uThin, uMetal, uTint, uKick * .8);
-    a *= mix(b.a, 1., .35) * vB.z;
+    vec4 b = wet(vec3(n, sqrt(1. - dot(n, n))), t, sh, .010, uDeep, uThin, uKind, uTint, uKick * .8);
+    a *= mix(b.a, 1., .35 * (1. - uKind.y)) * vB.z;
     o = vec4(b.rgb * a, a) + o * (1. - a);
   }
   vec3 m = texture(uMask, gl_FragCoord.xy / uRes).rgb; o *= (1. - max(m.r, m.b)) * (1. - .3 * m.g);
@@ -100,13 +101,8 @@ export class Crowns {
     this.list.push({ x, y, vy: 0, size, a: sideways ? dir + rnd(-0.35, 0.35) : rnd(Math.PI * 2), row: sideways ? SIDEWAYS : +(rnd() < 0.5), flip: rnd() < 0.5 ? -1 : 1, t: 0, time: 0.34 + 0.4 * clamp(size / 420) + rnd(0.06) });
   }
 
-  get busy() {
-    return this.list.length > 0;
-  }
-
   /** On top of what's already drawn. */
-  draw(c: Scene, mask: Target, res: [number, number], size: [number, number]) {
-    const { gl } = this;
+  draw(c: Scene, { mask, res, size }: Sheet) {
     this.list = this.list.filter((q) => {
       q.t += c.dt / q.time;
       if (q.t >= 1) return false;
@@ -122,10 +118,7 @@ export class Crowns {
       return true;
     });
     if (this.loaded < 2) return void (this.quads.n = 0);
-    gl.enable(gl.BLEND);
-    gl.blendEquation(gl.FUNC_ADD);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    this.lit.use({ uShape: this.shape, uFacing: this.facing, uMask: mask, uRes: res, uSize: size, uDeep: c.look.deep, uThin: c.look.thin, uTint: c.look.light, uMetal: c.look.metal, uKick: beat.glow });
+    this.lit.use({ uShape: this.shape, uFacing: this.facing, uMask: mask, uRes: res, uSize: size, uDeep: c.look.deep, uThin: c.look.thin, uTint: c.look.light, uKind: c.look.kind, uKick: beat.glow });
     this.quads.draw();
   }
 }

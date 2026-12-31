@@ -8,7 +8,7 @@ import { dyed, light as shine, type Ink } from "./dye";
 import { Front } from "./front";
 import { measure, NONE as none, SCROLLS, views } from "./layout";
 import { Liquid } from "./liquid";
-import { has, HOME, LOOKS, plain, type WorldId } from "./looks";
+import { bright, has, HOME, LOOKS, plain, poured, type WorldId } from "./looks";
 import { ALL, type Part } from "./parts";
 import { Rig } from "./rig";
 import type { Look, RGB, Scene } from "./scene";
@@ -16,11 +16,11 @@ import type { Look, RGB, Scene } from "./scene";
 const playing = () => !!player.get().track && !player.get().paused;
 /** The cover as linear light; covers without colour give a dim grey. */
 const light = (ink: Ink | null): RGB => (ink ? shine(ink) : [0.12, 0.12, 0.13]);
-/** A look in the colour it has now. No ink: its own. What runs in it is blood or chrome. */
-function painted(look: Look, ink: Ink | null, metal = look.metal): Look {
-  if (!ink && metal === look.metal) return { ...look };
-  const next = dyed({ ...look, metal }, ink ?? { h: look.hue, tone: 0 });
-  return ink ? next : { ...look, metal, deep: next.deep, thin: next.thin };
+/** A look in the colour it has now. No ink: its own. `kind`: what runs in it. */
+function painted(look: Look, ink: Ink | null, kind = look.kind): Look {
+  if (!ink && kind === look.kind) return { ...look };
+  const next = dyed({ ...look, kind }, ink ?? { h: look.hue, tone: 0 });
+  return ink ? next : { ...look, kind, deep: next.deep, thin: next.thin };
 }
 const WORLDS = Object.keys(HOME) as WorldId[];
 
@@ -40,7 +40,7 @@ export function start(rig: HTMLElement, under: HTMLElement, over: HTMLElement, l
   let wants = new Set<Part>();
   const each = <T,>(f: (id: WorldId) => T) => Object.fromEntries(WORLDS.map((id) => [id, f(id)])) as Record<WorldId, T>;
   const c: Scene = {
-    w: innerWidth, h: innerHeight, t: 0, dt: 0, look: { ...LOOKS.hexxed }, worlds: each((id) => ({ ...LOOKS[HOME[id]] })), power: 0.7, flashes: false, album: [0.1, 0.1, 0.1],
+    w: innerWidth, h: innerHeight, t: 0, dt: 0, look: { ...LOOKS.hexxed }, worlds: each((id) => ({ ...LOOKS[HOME[id]] })), power: 0.7, flashes: false, day: 0, album: [0.1, 0.1, 0.1],
     on: Object.fromEntries(ALL.map((p) => [p, 0])) as Record<Part, number>, want: (p) => wants.has(p),
     mouse: { x: innerWidth / 2, y: innerHeight / 2 }, playing: false, main: none, stage: none, dock: none, art: null, covers: [], panels: [], text: [], floats: [], page: 0, taken: [],
   };
@@ -75,6 +75,7 @@ export function start(rig: HTMLElement, under: HTMLElement, over: HTMLElement, l
 
   // the colours change over, they don't jump
   let shown = "";
+  let day = false;
   let wanted = { look: c.look, worlds: c.worlds };
   const follow = () => {
     const s = settings.get();
@@ -82,13 +83,14 @@ export function start(rig: HTMLElement, under: HTMLElement, over: HTMLElement, l
       const id = s.look;
       const ink = lookInk();
       wants = new Set(LOOKS[id].parts.filter((p) => has(id, p, s.look_parts)));
-      const own = painted(plain(id, s.look_parts), ink, +wants.has("chrome"));
+      const own = painted(plain(id, s.look_parts), ink, poured((p) => wants.has(p)));
       wanted = { look: own, worlds: each((w) => (HOME[w] === id ? own : painted(LOOKS[HOME[w]], ink))) };
       if (id !== shown) (c.look = { ...own }), (c.worlds = each((w) => ({ ...wanted.worlds[w] })));
       shown = id;
     }
     c.power = 0.25 + 0.75 * s.look_power;
     c.flashes = s.flashes;
+    day = bright(s.look, s.look_parts);
     const pours = wants.has("live");
     if (pours && !live) (live = new Liquid()).resize(c.w, c.h);
     if (!pours && live) live = (live.destroy(), null);
@@ -188,10 +190,10 @@ export function start(rig: HTMLElement, under: HTMLElement, over: HTMLElement, l
     camera.step(c.dt);
     const ease = (v: number, to: number, speed: number) => (Math.abs(to - v) < 0.004 ? to : v + (to - v) * (1 - Math.exp(-c.dt * speed)));
     for (const [now, to] of [[c.look, wanted.look], ...WORLDS.map((w) => [c.worlds[w], wanted.worlds[w]])]) {
-      for (const k of ["light", "hot", "deep", "thin"] as const) now[k] = now[k].map((v, i) => v + (to[k][i] - v) * (1 - Math.exp(-c.dt * 4))) as RGB;
-      now.metal = ease(now.metal, to.metal, 4);
+      for (const k of ["light", "hot", "deep", "thin", "kind"] as const) now[k] = now[k].map((v, i) => v + (to[k][i] - v) * (1 - Math.exp(-c.dt * 4))) as RGB;
     }
     for (const p of ALL) c.on[p] = ease(c.on[p], +wants.has(p), 5);
+    c.day = ease(c.day, +day, 6);
     try {
       back.frame(c);
       live?.frame(c);

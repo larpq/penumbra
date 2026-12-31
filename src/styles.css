@@ -547,22 +547,27 @@ h2 { font-size: 13px; font-weight: 600; color: var(--dim); letter-spacing: .02em
 
 /* ==== Settings: visuals =================================================== */
 
-.looks { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-bottom: 6px; }
+.looks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 6px; }
 /* the pictures are dark, so their words stay light */
-.look { position: relative; aspect-ratio: 4 / 5; border-radius: 14px; overflow: hidden; background: #0a0a0c; color: #f2f2f2; text-align: left; display: grid; align-content: end; padding: 11px 12px; isolation: isolate; transition: transform .4s var(--spring); }
+.look { container-type: inline-size; position: relative; aspect-ratio: 16 / 11; border-radius: 14px; overflow: hidden; background: #0a0a0c; color: #f2f2f2; text-align: left; display: grid; align-content: end; padding: 11px 12px; isolation: isolate; transition: transform .4s var(--spring); }
 .look:hover { transform: translateY(-3px); }
 .look img { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; transition: transform 1.2s var(--ease); }
 .look:hover img { transform: scale(1.1); }
-.look svg { position: absolute; inset: 0 0 26px; margin: auto; color: #8e8e93; }
 .look::before { content: ""; position: absolute; inset: 40% 0 0; z-index: -1; background: linear-gradient(transparent, rgba(0, 0, 0, .86)); }
+.look.cinnamon { color: #26335a; }
+.look.cinnamon::before { background: linear-gradient(transparent, rgba(255, 255, 255, .92)); }
+.look.cinnamon .look-about { color: rgba(38, 51, 90, .78); }
 .look::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); }
 .look.on::after { box-shadow: inset 0 0 0 2px var(--accent); }
 .look-name { font-weight: 650; }
-.look-about { color: rgba(255, 255, 255, .62); font-size: 11px; line-height: 1.35; }
+.look-about { color: rgba(255, 255, 255, .68); font-size: 11px; line-height: 1.35; }
+@container (max-width: 138px) { .look-about { display: none; } }
 
+.guest { width: 44px; height: 44px; border-radius: 10px; object-fit: contain; background: var(--sunk); }
 .parts-head { display: flex; align-items: baseline; gap: 8px; }
 .parts-head h2 { margin-right: 4px; }
 .parts-head .muted { margin-right: auto; }
+.parts-head .toggle { position: relative; top: 5px; }
 .parts { padding: 4px 16px 16px; }
 .parts-group { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 14px; }
 .parts-title { grid-column: 1 / -1; margin: 14px 0 4px; color: var(--dim); font-size: 12px; }
@@ -671,19 +676,86 @@ h2 { font-size: 13px; font-weight: 600; color: var(--dim); letter-spacing: .02em
 @font-face { font-family: "look blood"; src: url("./fonts/anton.woff2") format("woff2"); }
 @font-face { font-family: "look bells"; src: url("./fonts/sedgwick-ave-display.woff2") format("woff2"); }
 @font-face { font-family: "look beast"; src: url("./fonts/rubik-beastly.woff2") format("woff2"); }
+@font-face { font-family: "look heartache"; src: url("./fonts/fleur-de-leah.woff2") format("woff2"); }
+@font-face { font-family: "look concert"; src: url("./fonts/doto.woff2") format("woff2"); }
+@font-face { font-family: "look cinnamon"; src: url("./fonts/cherry-bomb-one.woff2") format("woff2"); }
 [data-letters]:not([data-letters="off"]) .main h1 { line-height: 1.12; letter-spacing: 0; font-weight: 400; color: transparent; background-clip: text; padding: 0 .12em .28em 0; margin-bottom: -.2em; }
 [data-letters="hexxed"] .main h1 { font-family: "look hexxed", serif; font-size: 40px; background-image: linear-gradient(180deg, #fff 30%, color-mix(in srgb, var(--look) 72%, #fff) 78%, color-mix(in srgb, var(--look) 66%, #000)); filter: drop-shadow(0 0 10px color-mix(in srgb, var(--look) 40%, transparent)); }
 [data-letters="blood"] .main h1 { font-family: "look blood", sans-serif; font-size: 34px; text-transform: uppercase; background-image: linear-gradient(176deg, color-mix(in srgb, var(--look) 52%, #000) 8%, color-mix(in srgb, var(--look) 94%, #000) 40%, #f4ece6 47%, #cfc4bd); filter: drop-shadow(0 2px 0 color-mix(in srgb, var(--look) 24%, #000)); }
 [data-letters="bells"] .main h1 { font-family: "look bells", cursive; font-size: 38px; background-image: linear-gradient(180deg, #fff 18%, color-mix(in srgb, var(--look) 8%, #a2a2a4) 40%, color-mix(in srgb, var(--look) 7%, #1c1c1e) 50%, color-mix(in srgb, var(--look) 14%, #fff) 58%, color-mix(in srgb, var(--look) 78%, #fff) 84%, color-mix(in srgb, var(--look) 52%, #000)); filter: drop-shadow(0 0 1px var(--look)) drop-shadow(0 0 8px color-mix(in srgb, var(--look) 40%, transparent)); }
 [data-letters="beast"] .main h1 { font-family: "look beast", sans-serif; font-size: 34px; background-image: linear-gradient(180deg, color-mix(in srgb, var(--look) 18%, #fff) 22%, color-mix(in srgb, var(--look) 62%, #fff) 82%); filter: drop-shadow(0 1px 0 rgba(0, 0, 0, .5)); }
+[data-letters="heartache"] .main h1 { font-family: "look heartache", cursive; font-size: 54px; line-height: 1; padding: .04em .2em .3em .06em; margin-left: -.06em; background-image: linear-gradient(180deg, #fff 40%, color-mix(in srgb, var(--look) 55%, #fff) 90%); filter: drop-shadow(0 0 9px color-mix(in srgb, var(--look) 45%, transparent)); }
+[data-letters="concert"] .main h1 { font-family: "look concert", monospace; font-size: 42px; line-height: 1; letter-spacing: -.02em; background-image: linear-gradient(180deg, #fff 30%, color-mix(in srgb, var(--look) 70%, #fff)); filter: drop-shadow(0 0 7px color-mix(in srgb, var(--look) 60%, transparent)); }
+[data-letters="cinnamon"] .main h1 { font-family: "look cinnamon", sans-serif; font-size: 38px; background-image: linear-gradient(180deg, #fff 34%, color-mix(in srgb, var(--look) 62%, #fff) 80%); filter: drop-shadow(0 2px 0 color-mix(in srgb, var(--look) 40%, #1b1740)); }
 /* Custom's words are cut out of all of them. */
 @font-face { font-family: "look mixed"; src: url("./fonts/anton.woff2") format("woff2"); size-adjust: 84%; }
 @font-face { font-family: "look mixed"; src: url("./fonts/manufacturing-consent.woff2") format("woff2"); size-adjust: 112%; unicode-range: U+44, U+48, U+4B-4C, U+51, U+53, U+64, U+68, U+6B-6C, U+71, U+73; }
 @font-face { font-family: "look mixed"; src: url("./fonts/sedgwick-ave-display.woff2") format("woff2"); size-adjust: 110%; unicode-range: U+41, U+45, U+47, U+49, U+56, U+5A, U+61, U+65, U+67, U+69, U+76, U+7A; }
 @font-face { font-family: "look mixed"; src: url("./fonts/rubik-beastly.woff2") format("woff2"); size-adjust: 88%; unicode-range: U+42, U+4F-50, U+54-55, U+57, U+62, U+6F-70, U+74-75, U+77; }
+@font-face { font-family: "look mixed"; src: url("./fonts/cherry-bomb-one.woff2") format("woff2"); size-adjust: 92%; unicode-range: U+43, U+4A, U+4E, U+59, U+63, U+6A, U+6E, U+79; }
+@font-face { font-family: "look mixed"; src: url("./fonts/fleur-de-leah.woff2") format("woff2"); size-adjust: 128%; unicode-range: U+46, U+52, U+66; }
+@font-face { font-family: "look mixed"; src: url("./fonts/doto.woff2") format("woff2"); size-adjust: 112%; unicode-range: U+30-39; }
 [data-letters="custom"] .main h1 { font-family: "look mixed", sans-serif; font-size: 38px; background-image: linear-gradient(178deg, #fff 22%, color-mix(in srgb, var(--look) 60%, #fff) 62%, color-mix(in srgb, var(--look) 80%, #000)); filter: drop-shadow(0 2px 0 rgba(0, 0, 0, .5)) drop-shadow(0 0 9px color-mix(in srgb, var(--look) 34%, transparent)); }
 [data-letters]:not([data-letters="off"]) .main .hero h1.hero-title { font-size: 46px; margin-bottom: calc(8px - .2em); }
 [data-letters="beast"] .main .hero h1.hero-title { font-size: 40px; }
+[data-letters="heartache"] .main .hero h1.hero-title { font-size: 64px; }
+
+/* ==== Daylight ============================================================= */
+
+/* A bright version of the whole app, for a look that brings its own sky (bright() in src/visuals/looks.ts). */
+:root[data-day] {
+  color-scheme: light;
+  --bg: #dff0fb;
+  --text: #33415f;
+  --dim: #5b6b91;
+  --faint: #8492b4;
+  --soft: #51618a;
+  --strong: #1f2b47;
+  --good: #0f8a60;
+  --bad: #cf3350;
+  --glass: rgba(255, 255, 255, .38);
+  --glass-2: rgba(255, 255, 255, .6);
+  --glass-3: rgba(255, 255, 255, .85);
+  --panel: rgba(255, 255, 255, .46);
+  --float: rgba(250, 253, 255, .92);
+  --sunk: rgba(92, 122, 176, .12);
+  --well: rgba(74, 104, 160, .2);
+  --blank: linear-gradient(135deg, #f4f9ff, #d5e4f7);
+  --scrim: rgba(116, 146, 196, .42);
+  --shade: 255 255 255;
+  --edge: rgba(255, 255, 255, .75);
+  --edge-2: rgba(255, 255, 255, .95);
+  --line: rgba(74, 104, 160, .12);
+  --shine: rgba(255, 255, 255, .9);
+  --sheen: rgba(255, 255, 255, .3);
+  --spot: rgba(255, 255, 255, .5);
+  --lens: linear-gradient(180deg, #fff, rgba(255, 255, 255, .7));
+  --lens-rim: inset 0 1px 0 #fff, 0 1px 3px rgba(84, 116, 176, .18);
+  --drop: 0 2px 8px rgba(84, 116, 176, .1);
+  --drop-2: 0 6px 22px rgba(84, 116, 176, .2);
+  --accent: color-mix(in srgb, var(--tint) 74%, #fff);
+  --accent-2: color-mix(in srgb, var(--tint) 92%, #fff);
+  --on-accent: #1f2b47;
+  --live: color-mix(in srgb, var(--tint) 34%, #2b3f86);
+  --bar: linear-gradient(90deg, color-mix(in srgb, var(--tint) 82%, #4a63b8), color-mix(in srgb, var(--tint) 52%, #4a63b8));
+  --tint-deep: color-mix(in srgb, var(--tint) 24%, #fff) !important; /* colour.ts makes a dark one */
+}
+:root[data-day].no-glass { --glass: #eef6fd; --glass-2: #fff; --glass-3: #dcebfa; --panel: #f6fbff; --float: #fafdff; --edge: #cfe0f2; --edge-2: #b9d0ea; --shine: transparent; --sheen: transparent; --spot: transparent; --lens: #fff; --drop: 0 0 #0000; --drop-2: 0 0 #0000; }
+[data-day] .btn:not(.primary, .ghost, .way > *), [data-day] .chip, [data-day] .seg, [data-day] .input { border-color: rgba(84, 116, 176, .22); }
+[data-day] .btn:not(.primary, .ghost, .way > *) { background-color: rgba(255, 255, 255, .72); }
+[data-day] .btn:not(.primary, .ghost, .way > *):hover { background-color: #fff; border-color: rgba(84, 116, 176, .38); }
+[data-day] .seg { background-color: rgba(92, 122, 176, .1); }
+[data-day] .seg button.on { background: #fff; color: var(--strong); box-shadow: 0 1px 4px rgba(84, 116, 176, .22); }
+[data-day] .ambient { opacity: .14 !important; }
+[data-day] .hero-bg { filter: blur(56px) saturate(2.2) contrast(.55) brightness(1.55); opacity: .5; }
+[data-day] .hero::after { background: linear-gradient(0deg, rgba(255, 255, 255, .8), rgba(255, 255, 255, .42) 75%); }
+[data-day] .app { text-shadow: 0 1px 2px rgba(255, 255, 255, .55) !important; }
+[data-day] .brand-mark { background: radial-gradient(circle at 62% 38%, #fff 0 46%, transparent 47%), radial-gradient(circle, var(--text) 0 60%, transparent 61%); box-shadow: 0 0 0 1.5px var(--text); }
+[data-day] .dock-tile { color: var(--soft); background: linear-gradient(180deg, rgba(255, 255, 255, .95), rgba(255, 255, 255, .55)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .9), 0 1px 3px rgba(84, 116, 176, .16); }
+[data-day] .dock-tile:hover { background: #fff; }
+[data-day] .dock-tile.on { color: var(--strong); background: linear-gradient(180deg, color-mix(in srgb, var(--tint) 62%, #fff), var(--tint)); }
+[data-day] .slider-knob, [data-day] .band-knob { box-shadow: 0 0 0 1.5px var(--live), 0 1px 4px rgba(84, 116, 176, .3); }
+[data-day][data-letters="cinnamon"] .main h1 { background-image: linear-gradient(180deg, color-mix(in srgb, var(--look) 58%, #2c4fb0) 28%, hsl(from var(--look) calc(h + 128) 72% 62%) 84%); filter: drop-shadow(0 1.5px 0 #fff); }
 
 /* ==== Small windows, and the mini player ================================== */
 

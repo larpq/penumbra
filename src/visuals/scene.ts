@@ -3,7 +3,8 @@ import type { Part } from "./parts";
 import type { Block } from "./place";
 
 /** What every part of the visuals gets to see each frame. */
-export type Rect = { x: number; y: number; w: number; h: number; r: Corners };
+/** `id` stays the same for as long as it's the same cover on the same page. */
+export type Rect = { x: number; y: number; w: number; h: number; r: Corners; id?: number };
 /** How round it is: top left, top right, bottom right, bottom left. */
 export type Corners = [number, number, number, number];
 export type RGB = [number, number, number];
@@ -19,17 +20,21 @@ export type Look = {
   hot: RGB;
   /** how far around the colour wheel the eyes are from the fur, if it has any */
   eyes?: number;
+  /** the same for the second light of a look that isn't in its own colour */
+  mate?: number;
   /** the liquid: what it looks like where it's deep, and what thin parts add */
   deep: RGB;
   thin: RGB;
-  /** 0 = blood, 1 = liquid chrome */
-  metal: number;
+  /** what kind of liquid it is: how much chrome, water and milk. None of them: blood */
+  kind: [chrome: number, water: number, milk: number];
   /** how much runs, splashes, cracks and claw marks there are */
   liquid: number;
   damage: number;
   sparks: number;
   grain: number;
   vignette: number;
+  /** how much hits light up the window, 1 if it isn't said: bright colours need less */
+  flare?: number;
 };
 
 export type Scene = {
@@ -49,6 +54,8 @@ export type Scene = {
   /** 0..1 from the settings */
   power: number;
   flashes: boolean;
+  /** 0..1, the whole app is bright */
+  day: number;
   /** the cover's main colour, linear light */
   album: RGB;
   mouse: { x: number; y: number };

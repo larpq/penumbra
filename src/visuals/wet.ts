@@ -16,8 +16,9 @@ vec3 room(vec3 r, float soft, vec3 tint, float hot) {
   return e * smoothstep(-.8, -.3, r.z);
 }
 float band(float y, float a, float b, float s) { return smoothstep(a - s, a, y) * (1. - smoothstep(b, b + s, y)); }
-/** n: the surface, t: how deep, shade: how open to the light, metal: 0 blood, 1 chrome, 2 choppy chrome. Returns light and how much of the app it hides. */
-vec4 wet(vec3 n, float t, float shade, float soft, vec3 deep, vec3 thin, float metal, vec3 tint, float hot) {
+/** n: the surface, t: how deep, shade: how open to the light, kind: how much chrome (2: choppy), water, milk; none of them is blood. Returns light and how much of the app it hides. */
+vec4 wet(vec3 n, float t, float shade, float soft, vec3 deep, vec3 thin, vec3 kind, vec3 tint, float hot) {
+  float metal = kind.x;
   vec3 r = vec3(2. * n.z * n.xy, 2. * n.z * n.z - 1.);
   vec3 e = room(r, soft, tint, hot);
   float o = 1. - n.z, f = .04 + .96 * o * o * o * o * o;
@@ -34,5 +35,18 @@ vec4 wet(vec3 n, float t, float shade, float soft, vec3 deep, vec3 thin, float m
     vec3 calm = vec3(.022, .032, .026) + vec3(.17, .22, .19) * pow(smoothstep(-.3, 1., y), 2.) + tint * .08 * smoothstep(.05, -.9, y);
     body = mix(body, mix(sky, calm, ruff) * thin * shade, metal); f = mix(f, .85, metal);
   }
-  return vec4(body + e * f, 1. - exp(-t * mix(2.6, 9., metal)));
+  vec4 all_ = vec4(body + e * f, 1. - exp(-t * mix(2.6, 9., metal)));
+  if (kind.y > 0.) {
+    // water only bends what's below: dark where it curves towards the lamps, bright where their light comes out again
+    vec3 c = e * f * 1.5 + mix(thin, tint, .3) * (.02 + .50 * pow(max(dot(n.xy, vec2(.34, -.94)), 0.), 2.2)) * shade;
+    float dark = .60 * smoothstep(.02, .40, o) * smoothstep(-.1, .6, dot(n.xy, vec2(-.30, .95)));
+    float a = clamp(.05 + dark + .8 * max(max(c.r, c.g), c.b), 0., 1.);
+    all_ = mix(all_, vec4(c / a, a * (1. - exp(-t * 5.))), min(kind.y, 1.));
+  }
+  if (kind.z > 0.) {
+    // milk is white all the way through: light gets into it and comes out soft, only its shadows have a colour
+    float l = smoothstep(-.75, .95, dot(n, normalize(vec3(-.38, .66, .62)))), gloss = min(max(max(e.r, e.g), e.b) * f, 1.);
+    all_ = mix(all_, vec4(mix(deep, thin, l) * (.6 + .4 * shade) * (1. + .25 * hot) + gloss * .5, 1. - exp(-t * 7.)), min(kind.z, 1.));
+  }
+  return all_;
 }`;

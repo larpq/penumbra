@@ -1,6 +1,6 @@
 import { createStore } from "./store";
 import type { Dye, Ink } from "./visuals/dye";
-import { has, LOOKS, type Changed, type LookId } from "./visuals/looks";
+import { bright, has, LOOKS, type Changed, type LookId } from "./visuals/looks";
 
 export type Accent = "album" | "mono" | "ice" | "violet" | "rose" | "mint" | "amber";
 
@@ -114,6 +114,7 @@ export function applySettingsClasses() {
   c.toggle("compact", s.compact);
   root.dataset.look = s.eco ? "off" : s.look;
   root.dataset.letters = !s.eco && s.look !== "off" && has(s.look, "letters", s.look_parts) ? s.look : "off";
+  root.toggleAttribute("data-day", !s.eco && bright(s.look, s.look_parts));
   root.style.setProperty("--amb", String(0.12 + s.backdrop * 0.5));
 }
 settings.sub(applySettingsClasses);

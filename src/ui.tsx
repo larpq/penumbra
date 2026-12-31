@@ -54,8 +54,8 @@ export function Icon({ name, size = 16 }: { name: keyof typeof paths | string; s
   );
 }
 
-export function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
-  return <button className={"toggle" + (on ? " on" : "")} onClick={() => onChange(!on)} aria-pressed={on} />;
+export function Toggle({ on, label, onChange }: { on: boolean; label?: string; onChange: (v: boolean) => void }) {
+  return <button className={"toggle" + (on ? " on" : "")} onClick={() => onChange(!on)} aria-pressed={on} aria-label={label} />;
 }
 
 export function Spinner() {

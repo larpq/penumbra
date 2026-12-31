@@ -4,6 +4,9 @@ Copyright 2019 The Manufacturing Consent Project Authors (https://github.com/goo
 Copyright 2020 The Anton Project Authors (https://github.com/googlefonts/AntonFont.git)
 Copyright 2017 The Sedgwick Ave Project Authors (https://github.com/googlefonts/sedgwickave)
 Copyright 2020 The Rubik Filtered Project Authors (https://https://github.com/NaN-xyz/Rubik-Filtered)
+Copyright 2008-2021 The Fleur De Leah Project Authors (https://github.com/googlefonts/fleurdeleah)
+Copyright 2024 The Doto Project Authors (https://github.com/oliverlalan/Doto)
+Copyright 2019 The Cherry Bomb Project Authors (https://github.com/satsuyako/CherryBomb)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

@@ -40,8 +40,12 @@ export function dyed(look: Look, ink: Ink): Look {
     const e = mix(mix(full((ink.h + look.eyes) % 360), full(ink.h), ease(-ink.tone, 0.35, 0.85)), full(2), ease(ink.tone, 0.45, 0.9));
     return { ...look, light: c, hot: mix(times(e, 1 / Math.max(...e)), [1, 1, 1], 0.08), deep: times(e, 0.036), thin: times(e, 0.7) };
   }
-  const hot = mix(times(c, 1 / top), [1, 1, 1], 0.14);
-  if (look.metal) return { ...look, light: c, hot, deep: times(c, 0.06), thin: mix([1, 1, 1], times(c, 1 / top), 0.3 + 0.3 * Math.max(0, -ink.tone)) };
+  const m = look.mate ? light({ h: (ink.h + look.mate) % 360, tone: Math.max(0, ink.tone) }) : c;
+  const hot = mix(times(m, 1 / Math.max(...m)), [1, 1, 1], 0.14);
+  const [chrome, water, milk] = look.kind;
+  if (water) return { ...look, light: c, hot, deep: times(c, 0.02), thin: mix([1, 1, 1], times(c, 1 / top), 0.4) };
+  if (milk) return { ...look, light: c, hot, deep: mix(times(c, 0.9 / top), [0.5, 0.46, 0.5], 0.55), thin: mix([0.95, 0.94, 0.94], times(c, 1 / top), 0.05) };
+  if (chrome) return { ...look, light: c, hot, deep: times(c, 0.06), thin: mix([1, 1, 1], times(c, 1 / top), 0.3 + 0.3 * Math.max(0, -ink.tone)) };
   // thick liquid is deeper and purer than its light; white stays white all the way down, ink stays black
   const black = 1 - 0.94 * Math.max(0, -ink.tone);
   const pure = c.map((v) => v ** 1.25) as RGB;

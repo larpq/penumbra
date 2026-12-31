@@ -6,17 +6,20 @@ import { clamp, rnd, type Scene } from "./scene";
 import { COMMON, type MakeWorld, type World } from "./worlds/common";
 import { BeastWorld } from "./worlds/beast";
 import { BellWorld } from "./worlds/bells";
+import { ConcertWorld } from "./worlds/concert";
 import { FoilWorld } from "./worlds/foil";
+import { RainWorld } from "./worlds/rain";
 import { SealWorld } from "./worlds/seal";
+import { SkyWorld } from "./worlds/sky";
 
 /** What's behind the app: smoke, the worlds that are switched on, and embers. */
 
-const WORLDS: Record<WorldId, MakeWorld> = { seal: SealWorld, foil: FoilWorld, bells: BellWorld, beast: BeastWorld };
+const WORLDS: Record<WorldId, MakeWorld> = { seal: SealWorld, foil: FoilWorld, bells: BellWorld, beast: BeastWorld, rain: RainWorld, concert: ConcertWorld, sky: SkyWorld };
 /** Which effects bring a world in, from the furthest to the nearest: first the backdrops, then what stands in front of them. */
-const UNDER: [WorldId, Part[]][] = [["foil", ["foil", "bleed", "lasers", "haze"]], ["bells", ["storm", "lightning", "waves"]], ["seal", ["smoke", "star", "rings", "runes", "eye", "shock"]]];
-const OVER: [WorldId, Part[]][] = [["beast", ["fur", "eyes"]], ["bells", ["bells"]]];
+const UNDER: [WorldId, Part[]][] = [["sky", ["sky", "clouds", "rainbow"]], ["foil", ["foil", "bleed", "lasers", "haze"]], ["bells", ["storm", "lightning", "waves"]], ["seal", ["smoke", "star", "rings", "runes", "eye", "shock"]], ["rain", ["city", "rain", "fog", "heart", "headlights"]], ["concert", ["wall", "beams"]]];
+const OVER: [WorldId, Part[]][] = [["sky", ["rolls"]], ["beast", ["fur", "eyes"]], ["bells", ["bells"]], ["concert", ["singer", "crowd"]]];
 /** Everything finds its place in this order, and keeps off what was there before. */
-const ORDER: WorldId[] = ["foil", "seal", "bells", "beast"];
+const ORDER: WorldId[] = ["foil", "rain", "concert", "seal", "bells", "beast", "sky"];
 
 const SMOKE = `
 uniform vec2 uRes; uniform float uT, uLow; out vec4 o;

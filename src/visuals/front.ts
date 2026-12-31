@@ -1,13 +1,21 @@
 import { context, drawTo, free, fullscreen, NOISE, Program, Quads, target, type GL, type Target } from "./gl";
 import { beat, type Hit } from "./beat";
 import { Crowns } from "./crown";
-import { Fur } from "./fur";
 import type { Liquid } from "./liquid";
 import type { Part } from "./parts";
 import { clearest } from "./place";
 import { bottomAt, clamp, pick, rnd, sideAt, topAt, wob, type Rect, type Scene } from "./scene";
 import { WET } from "./wet";
-import { sheet } from "./worlds/beast";
+import { Bars } from "./things/bars";
+import type { MakeThing, Thing } from "./things/common";
+import { Hem } from "./things/hem";
+import { Icing } from "./things/icing";
+import { Notes } from "./things/notes";
+import { Petals } from "./things/petals";
+import { Puppy } from "./things/puppy";
+import { Sprinkles } from "./things/sprinkles";
+import { Sticks } from "./things/sticks";
+import { Thorns } from "./things/thorns";
 
 /**
  * The layer that lies on the app and moves with it: liquid that runs down the
@@ -77,7 +85,7 @@ const BOX = QUAD.replace("float r = max(b.x, b.y) + 1.5;", "float r = 1.;").repl
 
 const LIGHT = `
 uniform sampler2D uFilm, uDrops, uMask, uPool; uniform vec2 uRes, uSize, uMouse; uniform vec3 uDeep, uThin, uTint;
-uniform float uT, uPx, uMetal, uLow, uKick, uFlash, uGrain, uVig, uPower, uLive; out vec4 o;
+uniform vec3 uKind; uniform float uT, uPx, uLow, uKick, uFlash, uGrain, uVig, uPower, uLive; out vec4 o;
 ${NOISE}${WET}
 float pool(vec2 u) { vec2 q = texture(uPool, u).rg; return q.r < .3 ? 0. : 10. * uPx * sqrt(smoothstep(.46, 4.2, q.r)) * (.3 + .8 * q.g / q.r); }
 vec4 F(vec2 u) { vec4 a = texture(uFilm, u); a.r = max(a.r, texture(uDrops, u).r); if (uLive > 0.) a.r = max(a.r, pool(u)); return a; }
@@ -106,14 +114,14 @@ void main() {
   // the liquid
   float h = (c.r * 2. + l.r + r.r + d.r + t.r) / 6. / uPx;
   float s = max(texture(uFilm, u + vec2(-1.8, 3.2) * uPx / uRes).r, texture(uDrops, u + vec2(-2.4, 4.6) * uPx / uRes).r) / uPx;
-  over(o, vec3(0), (1. - exp(-s * .55)) * .55 * (1. - m.r));
+  over(o, vec3(0), (1. - exp(-s * .55)) * (.55 - .35 * uKind.y - .3 * uKind.z) * (1. - m.r));
   if (h > .03) {
     vec2 g = vec2(r.r - l.r, t.r - d.r) / 2.3;
-    vec3 n = normalize(vec3(-g * mix(1.5, .9, uMetal), 1.));
+    vec3 n = normalize(vec3(-g * mix(1.5, .9, uKind.x), 1.));
     float fp = length(fwidth(n.xy));
     float deep = uLive > 0. ? pool(u) / uPx : 0., live = smoothstep(.2, 1.2, deep);
     float k = smoothstep(.10, .62, h) * (1. - max(m.r, m.b * step(.02, deep)));
-    vec4 b = wet(n, h * .62, 1., fp * .5, uDeep, uThin, uMetal * (1. + .92 * live), uTint, uKick * .8);
+    vec4 b = wet(n, h * .62, 1., fp * .5, uDeep, uThin, uKind * vec3(1. + .92 * live, 1., 1.), uTint, uKick * .8);
     over(o, b.rgb, k * mix(b.a, b.a * .62, m.g));
   }
 
@@ -160,6 +168,9 @@ type Fly = { x: number; y: number; vx: number; vy: number; r: number; t: number;
 type Line = { x0: number; y0: number; x1: number; y1: number; r0: number; r1: number; at: number; heat: number };
 type Swipe = { x: number; y: number; len: number; a: number };
 type Spark = { x: number; y: number; vx: number; vy: number; r: number; t: number; end: number };
+
+/** What else can sit on the app, from the lowest to the highest. */
+const THINGS: [Part, MakeThing][] = [["hem", Hem], ["icing", Icing], ["sprinkles", Sprinkles], ["bars", Bars], ["thorns", Thorns], ["petals", Petals], ["puppy", Puppy], ["notes", Notes], ["sticks", Sticks]];
 
 const words = (c: Scene, k = 1) => c.text.map((t) => ({ ...t, k }));
 /** Somewhere on the outline of `p`, and the way out from there. */
@@ -209,8 +220,7 @@ export class Front {
   private masked = "";
   private flash = 0;
   private lastFlash = -9;
-  private fur: { draw: Fur; locks: Quads; field: WebGLTexture } | null = null;
-  private quiet = 0;
+  private things: Partial<Record<Part, Thing>> = {};
   /** the effects that are switched on */
   private want: Scene["want"] = () => false;
 
@@ -360,6 +370,7 @@ export class Front {
 
   hit(what: Hit, s: number, c: Scene) {
     const want = (this.want = c.want);
+    for (const [part] of THINGS) if (want(part)) this.things[part]?.hit?.(what, s, c);
     const k = c.power * c.look.liquid;
     const d = c.power * c.look.damage;
     if (what === "kick") {
@@ -614,36 +625,6 @@ export class Front {
     gl.bindVertexArray(null);
   }
 
-  /** The beast's fur hangs a little way over the top of every cover. */
-  private hem(c: Scene) {
-    const { gl } = this;
-    if (!this.fur) {
-      const field = gl.createTexture()!;
-      gl.bindTexture(gl.TEXTURE_2D, field);
-      for (const q of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, q, gl.LINEAR);
-      for (const q of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, q, gl.CLAMP_TO_EDGE);
-      this.fur = { draw: new Fur(gl), locks: new Quads(gl, 1500), field };
-    }
-    const { draw, locks, field } = this.fur;
-    for (const r of c.covers) {
-      if (r.w < 60 || !r.r[0]) continue; // too small, or cut off at the top
-      const n = Math.round(r.w / 8);
-      for (let i = 0; i < n; i++) {
-        const f = (s: number) => ((Math.sin((i + 1) * 91.7 * s + r.w * 1.7 + Math.round(r.x)) * 43758.5453) % 1 + 1) % 1;
-        const u = (i + 0.2 + 0.6 * f(1)) / n;
-        const x = r.x + u * r.w;
-        locks.add(x, topAt(r, x) - 13 - 7 * f(2), 30 + 17 * f(3), 15 + 7 * f(4), (0.5 - u) * 0.35 + (f(5) - 0.5) * 0.5, f(6), 0.35 + 0.65 * f(7), 0.95);
-      }
-    }
-    gl.bindTexture(gl.TEXTURE_2D, field);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, sheet.nx, sheet.ny, 0, gl.RGBA, gl.FLOAT, sheet.data);
-    draw.draw(locks, {
-      uLong: c.on.hem, uField: { tex: field }, uQuiet: { tex: field }, uEyes: NOBODY, uSize: this.size, uRes: [this.canvas.width, this.canvas.height], uT: c.t % 3600, uStand: 0, uShiver: beat.hat, uQuietly: 0, uUnder: 0, uRoot: 0.4, uMask: this.mask!, uBelow: 1,
-      uTint: c.worlds.beast.light, uHot: c.worlds.beast.hot, uAlbum: c.album, uLow: beat.low, uKick: beat.glow, uDrop: 0, uPower: c.power,
-    });
-  }
-
-  /** False once there's nothing left to see, so the loop can rest. */
   frame(c: Scene, live: Liquid | null) {
     const { gl, px } = this;
     const { look, on } = c;
@@ -700,12 +681,14 @@ export class Front {
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.MAX);
     this.stroke.use({ uSize: this.size });
-    const busy = this.marks.n + this.drops.n + this.lights.n > 0 || !!live;
     this.marks.draw();
     drawTo(gl, this.wetNow, true);
     this.drops.draw();
 
     if (live?.n) this.melt(live);
+
+    const things = THINGS.filter(([part]) => on[part] > 0.02).map(([part, Make]) => [(this.things[part] ??= new Make(gl)), on[part]] as const);
+    for (const [thing] of things) thing.before?.(c);
 
     // light it
     this.flash *= Math.exp(-c.dt / 0.07);
@@ -713,20 +696,19 @@ export class Front {
     drawTo(gl, null, true);
     this.light.use({
       uFilm: film, uDrops: this.wetNow!, uMask: this.mask!, uPool: this.pool!, uLive: live?.n ? 1 : 0, uRes: [this.canvas.width, H], uSize: this.size, uPx: px, uT: c.t % 97,
-      uDeep: look.deep, uThin: look.thin, uTint: look.light, uMetal: look.metal, uLow: beat.low, uKick: beat.glow,
-      uFlash: this.flash * on.glow, uGrain: look.grain * on.grain, uVig: look.vignette * on.edges, uPower: c.power,
+      uDeep: look.deep, uThin: look.thin, uTint: look.light, uKind: look.kind, uLow: beat.low, uKick: beat.glow,
+      uFlash: this.flash * on.glow * (look.flare ?? 1), uGrain: look.grain * on.grain, uVig: look.vignette * on.edges, uPower: c.power,
     });
     fullscreen(gl);
-    this.crowns.draw(c, this.mask!, [this.canvas.width, H], this.size);
-    if (on.hem > 0.02) this.hem(c);
+    const sheet = { mask: this.mask!, res: [this.canvas.width, H] as [number, number], size: this.size, px };
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.FUNC_ADD);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    for (const [thing, k] of things) thing.draw(c, k, sheet);
+    this.crowns.draw(c, sheet);
     gl.blendFunc(gl.ONE, gl.ONE);
     this.glow.use({ uSize: this.size, uTint: look.light, uHot: look.hot });
     this.lights.draw();
-
-    this.quiet = busy ? 0 : this.quiet + c.dt;
-    return this.quiet < 22;
   }
 
   destroy() {
@@ -734,7 +716,6 @@ export class Front {
   }
 }
 
-const NOBODY = new Float32Array(36);
 /** The same cover in a newer measurement, if it's still there. */
 const same = (r: Rect, list: Rect[]) => list.find((q) => Math.abs(q.x - r.x) < 3 && Math.abs(q.w - r.w) < 3 && Math.abs(q.y - r.y) < 30) ?? null;
 const inside = (r: Rect, x: number, y: number) => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h;

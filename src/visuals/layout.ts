@@ -65,9 +65,11 @@ function cross(r: Rect, v: { x: number; y: number; w: number; h: number }): Rect
   // a cut goes straight through, so the corners it takes away aren't round any more
   const [left, top, right, bottom] = [x - r.x, y - r.y, r.x + r.w - x - w, r.y + r.h - y - h];
   const cut = [Math.max(left, top), Math.max(right, top), Math.max(right, bottom), Math.max(left, bottom)];
-  return { x, y, w, h, r: r.r.map((v, i) => Math.max(0, v - cut[i])) as Corners };
+  return { x, y, w, h, r: r.r.map((v, i) => Math.max(0, v - cut[i])) as Corners, id: r.id };
 }
 
+const ids = new WeakMap<Element, number>();
+let last = 0;
 function box(el: Element): Rect {
   const b = el.getBoundingClientRect();
   const s = getComputedStyle(el);
@@ -77,7 +79,8 @@ function box(el: Element): Rect {
     const n = parseFloat(v) || 0;
     return Math.min(v.includes("%") ? (n / 100) * b.width : n * k, b.width / 2, b.height / 2);
   }) as Corners;
-  return { x: b.x, y: b.y, w: b.width, h: b.height, r };
+  if (!ids.has(el)) ids.set(el, ++last);
+  return { x: b.x, y: b.y, w: b.width, h: b.height, r, id: ids.get(el) };
 }
 
 /** The writing in `el`, line by line, and its icons: a heading is as wide as the page, its words aren't. */

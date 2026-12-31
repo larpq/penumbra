@@ -87,7 +87,7 @@ void main() {
   if (h > .0002) {
     vec2 g = vec2(wall(p + e.xy) - wall(p - e.xy), wall(p + e.yx) - wall(p - e.yx)) / (2. * e.x);
     vec3 m = normalize(vec3(-g.x * 1.1, g.y * 1.1, 1.));
-    vec4 l = wet(m, h * 130., 1., .02, uDeep, uThin, 0., uTint, uKick * .6 + uLow * .3);
+    vec4 l = wet(m, h * 130., 1., .02, uDeep, uThin, vec3(0), uTint, uKick * .6 + uLow * .3);
     float k = smoothstep(.0002, .0022, h) * l.a * uShow[1]; c = mix(c, l.rgb * (.30 + .5 * key), k); solid = max(solid, k);
   }
   if (uLaser > .001) c += beams(p, s.r * s.r * uShow[2]);

@@ -11,7 +11,7 @@ with umbra's liquid glass dock, pointer effects and glass system.
 - album and playlist pages
 - full artist pages: albums, mixtapes, eps, singles, compilations and features, and **all songs** on one page
 - **your own files:** walk through a folder on your computer like in a file explorer, play it, make playlists out of it. works without a login. see "files" below
-- **visuals** that hit with the music: a cursed star, blood, chrome bells or the fur of a beast, behind the app and on it. see "visuals" below
+- **visuals** that hit with the music: seven worlds behind the app and on it, from blood and chrome bells to a concert and a sky full of cinnamon rolls. see "visuals" below
 - updates itself. see "updates" below
 - settings in six tabs:
   - **sound:** volume, volume curve (natural / linear), volume step, sleep timer (15–60 min or end of song)
@@ -98,7 +98,17 @@ settings → visuals, or press `v`. they're off until you pick a look:
 - **blood:** a room of crumpled foil with lasers, and everything bleeds
 - **bells:** chrome bells hanging on cords in a green storm, and liquid chrome instead of blood. push them with the cursor
 - **beast:** the app sits in something's fur. its eyes open on the beat and follow your cursor
+- **heartache:** a rainy window at night. a finger draws a heart into the fog for every song, thorns and black roses grow
+  along the covers
+- **concert:** penny, penumbra's own singer, dances on an led stage and looks at your cursor. the crowd throws glow sticks
+  that land on the covers
+- **cinnamon:** the whole app by day: blue sky, soft clouds, cinnamon rolls, icing on the covers, and crumb, a bun puppy
+  that hops from one to the next. switch "daylight" off for a starry night
 - **custom:** mix any effect from any of them, or switch on everything at once
+
+**your own picture:** in concert, cinnamon and custom a picture or gif of yours can take penny's or crumb's place. a
+plain background is cut away, and it dances and bounces to the beat. it's kept in penumbra's own storage on your
+computer and never uploaded.
 
 under "everything in …" every single effect of a look has its own switch, from the star, the lasers or one kind of
 splash to the shaking and the grain. each look remembers its own, and "back to normal" undoes it.
@@ -107,8 +117,9 @@ every look comes in its own colour. it can also take the colour of the cover, so
 any colour you pick, from white to black ink.
 
 you can set how strong it gets, and whether the biggest hits flash. **live liquid** simulates thousands of drops
-that pour over the app and slosh around. it's super heavy, so it starts off in every look. covers stay clean (only the beast's fur hangs a little way over them) and
-writing keeps a calm spot behind it. low-usage mode turns all of it off.
+that pour over the app and slosh around. it's super heavy, so it starts off in every look. covers stay mostly clean
+(fur, thorns and icing only hang a little way over them) and writing keeps a calm spot behind it. low-usage mode turns
+all of it off.
 
 ### feeling the beat
 
@@ -205,7 +216,8 @@ src/
   keys.ts         shortcuts
   update.ts       when to look for a new version, and telling you about it
   visuals/        engine.ts runs a look: back.ts draws behind the app, front.ts on it, beat.ts follows the music.
-                  parts.ts lists every effect, looks.ts what each look is made of
+                  parts.ts lists every effect, looks.ts what each look is made of. worlds/ holds what's behind the app,
+                  things/ what sits on it
   fonts/          the headings of the looks (sil open font license)
   files/          music files: files.ts reads folders, tags and covers, play.ts is their player and queue, mixes.ts their playlists
   components/     now-playing stage, seek / volume sliders, tiles, track list, long lists, menu, dialog

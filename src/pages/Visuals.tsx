@@ -1,32 +1,39 @@
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { cover, lookInk } from "../colour";
 import { Pad } from "../components/Pad";
 import { Choice, pct, Range, Row } from "../components/Setting";
 import { settings, type Settings as S } from "../settings";
-import { Icon, Toggle } from "../ui";
+import { toast } from "../toast";
+import { Toggle } from "../ui";
 import { beat, hearing } from "../visuals/beat";
-import { has, HOME, LOOKS, plain, type LookId, type Named } from "../visuals/looks";
+import { goodbye, guests, invite, type Seat } from "../visuals/guests";
+import { has, HOME, LOOKS, plain, type Named } from "../visuals/looks";
 import { PARTS, type Part } from "../visuals/parts";
 import { setLook, setParts } from "../visuals/switch";
 import beast from "../visuals/stills/beast.webp";
 import bells from "../visuals/stills/bells.webp";
 import blood from "../visuals/stills/blood.webp";
+import cinnamon from "../visuals/stills/cinnamon.webp";
+import concert from "../visuals/stills/concert.webp";
 import custom from "../visuals/stills/custom.webp";
+import heartache from "../visuals/stills/heartache.webp";
 import hexxed from "../visuals/stills/hexxed.webp";
 
-const CARDS: { id: LookId; still?: string; about: string }[] = [
-  { id: "off", about: "just the app" },
-  { id: "hexxed", still: hexxed, about: "a cursed star, claws and blood" },
-  { id: "blood", still: blood, about: "foil, lasers, it all bleeds" },
-  { id: "bells", still: bells, about: "chrome bells on cords in a storm" },
-  { id: "beast", still: beast, about: "you live in its fur. it watches you" },
-  { id: "custom", still: custom, about: "mix anything from all of them" },
+const CARDS: [id: Named, still: string, about: string][] = [
+  ["hexxed", hexxed, "a cursed star and claws"],
+  ["blood", blood, "foil, lasers, it all bleeds"],
+  ["bells", bells, "chrome bells in a storm"],
+  ["beast", beast, "you live in its fur"],
+  ["heartache", heartache, "rain and black roses"],
+  ["concert", concert, "penny sings for you"],
+  ["cinnamon", cinnamon, "clouds and a bun puppy"],
+  ["custom", custom, "mix all of them"],
 ];
 
 /** A look's picture in the colour it has now. */
-function tinted(id: LookId): CSSProperties | undefined {
+function tinted(id: Named): CSSProperties | undefined {
   const ink = lookInk(id);
-  if (!ink || id === "off") return;
+  if (!ink) return;
   const white = Math.max(0, ink.tone), black = Math.max(0, -ink.tone);
   const from = id === "custom" ? "grayscale(1) sepia(1) saturate(4) hue-rotate(-45deg) " : ""; // it has every colour in it
   return { filter: `${from}hue-rotate(${Math.round(ink.h - (from ? 0 : LOOKS[id].hue))}deg) saturate(${(1 - 0.95 * white).toFixed(2)}) brightness(${(1 + 0.35 * white - 0.45 * black).toFixed(2)})` };
@@ -41,7 +48,11 @@ export function VisualsTab() {
   const hue = s.look === "off" ? 0 : plain(s.look, s.look_parts).hue;
   return (
     <>
-      <h2>visuals</h2>
+      <div className="parts-head">
+        <h2>visuals</h2>
+        <span className="muted small">or press v anywhere</span>
+        <Toggle on={s.look !== "off"} label="visuals" onChange={(v) => setLook(v ? s.last_look : "off")} />
+      </div>
       {s.eco && (
         <div className="panel rows">
           <Row label="low-usage mode is on" help="it keeps the app as light as possible, so visuals stay off.">
@@ -50,9 +61,9 @@ export function VisualsTab() {
         </div>
       )}
       <div className="looks">
-        {CARDS.map(({ id, still, about }) => (
-          <button key={id} className={"look" + (s.look === id ? " on" : "")} onClick={() => setLook(id)} aria-pressed={s.look === id}>
-            {still ? <img src={still} alt="" draggable={false} style={tinted(id)} /> : <Icon name="moon" size={26} />}
+        {CARDS.map(([id, still, about]) => (
+          <button key={id} className={"look " + id + (s.look === id ? " on" : "")} onClick={() => setLook(id)} aria-pressed={s.look === id}>
+            <img src={still} alt="" draggable={false} style={tinted(id)} />
             <span className="look-name">{id}</span>
             <span className="look-about">{about}</span>
           </button>
@@ -76,6 +87,7 @@ export function VisualsTab() {
               </div>
             )}
           </div>
+          <Guests look={s.look} />
           <Parts look={s.look} changed={s.look_parts} />
         </>
       )}
@@ -102,8 +114,52 @@ export function VisualsTab() {
           </Row>
         )}
       </div>
-      <p className="muted small mt">press v anywhere to switch visuals on or off.</p>
     </>
+  );
+}
+
+const SEATS: Record<Seat, [label: string, help: string]> = {
+  singer: ["on the stage", "takes penny's place and dances to the beat."],
+  puppy: ["on the covers", "takes crumb's place: hops from cover to cover and bounces on every kick."],
+};
+
+/** Your own picture instead of ours, in looks where somebody has a place. */
+function Guests({ look }: { look: Named }) {
+  const seats = (Object.keys(SEATS) as Seat[]).filter((at) => LOOKS[look].parts.includes(at));
+  if (!seats.length) return null;
+  return (
+    <>
+      <h2>your own picture</h2>
+      <div className="panel rows">
+        {seats.map((at) => <Guest key={at} at={at} />)}
+      </div>
+    </>
+  );
+}
+
+function Guest({ at }: { at: Seat }) {
+  const who = guests.use((g) => g[at]);
+  const file = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [label, help] = SEATS[at];
+  const choose = async (f?: File) => {
+    if (!f) return;
+    setBusy(true);
+    try {
+      await invite(at, f);
+      setParts(settings.get().look as Named, [at], true);
+    } catch {
+      toast("that file can't be shown as a picture", "bad");
+    }
+    setBusy(false);
+  };
+  return (
+    <Row label={label} help={<>{help} png, jpg, webp or gif: a plain background is cut away. it stays on this computer.</>}>
+      {who && <img className="guest" src={who.url} alt="your picture" draggable={false} />}
+      <input type="file" hidden ref={file} accept="image/png,image/jpeg,image/webp,image/gif,image/avif" onChange={(e) => (choose(e.target.files?.[0]), (e.target.value = ""))} />
+      {who && <button className="btn sm" onClick={() => goodbye(at)}>remove</button>}
+      <button className="btn sm" disabled={busy} onClick={() => file.current?.click()}>{who ? "change" : "choose a picture"}</button>
+    </Row>
   );
 }
 

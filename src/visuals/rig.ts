@@ -2,14 +2,15 @@ import type { Hit } from "./beat";
 import { rnd, type Rect, type Scene } from "./scene";
 
 /** A value that gets knocked and swings back. `hz`: how fast, `give`: 1 = no swinging. */
-class Spring {
+export class Spring {
   x = 0;
   v = 0;
   constructor(private hz: number, private give: number) {}
-  step(dt: number) {
+  /** `to`: where it comes to rest. */
+  step(dt: number, to = 0) {
     const w = this.hz * Math.PI * 2;
     for (let i = 0; i < 4; i++) {
-      this.v += (-w * w * this.x - 2 * this.give * w * this.v) * (dt / 4);
+      this.v += (w * w * (to - this.x) - 2 * this.give * w * this.v) * (dt / 4);
       this.x += this.v * (dt / 4);
     }
   }
