@@ -14,12 +14,15 @@ export function Visuals({ children }: { children: ReactNode }) {
     let live = true;
     let stop = () => {};
     let losses = 0;
+    let began = 0;
     const go = () =>
       import("./engine")
         .then((m) => {
           if (!live) return;
+          began = Date.now();
           stop = m.start(rig.current!, under.current!, over.current!, () => {
             // the graphics driver restarted, or the computer slept: start over, but don't insist
+            if (Date.now() - began > 60_000) losses = 0;
             if (losses++ < 5) setTimeout(go, 1500);
           });
         })

@@ -1,6 +1,6 @@
 import { createStore } from "./store";
 import type { Dye, Ink } from "./visuals/dye";
-import type { LookId } from "./visuals/looks";
+import { LOOKS, type LookId } from "./visuals/looks";
 
 export type Accent = "album" | "mono" | "ice" | "violet" | "rose" | "mint" | "amber";
 
@@ -88,7 +88,10 @@ function load(): Settings {
     const raw = JSON.parse(localStorage.getItem(KEY) || "{}");
     if (raw.tint === false && !raw.accent) raw.accent = "mono"; // older setting
     delete raw.tint;
-    for (const k of ["look", "last_look"]) if (raw[k] === "film") raw[k] = "beast"; // film is gone
+    for (const k of ["look", "last_look"]) {
+      if (raw[k] === "film") raw[k] = "beast"; // film is gone
+      if (raw[k] !== "off" && !(raw[k] in LOOKS)) delete raw[k]; // from a newer version
+    }
     return { ...DEFAULTS, ...raw };
   } catch {
     return DEFAULTS;
