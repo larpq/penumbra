@@ -55,7 +55,7 @@ vec3 beams(vec2 p, float haze) {
     vec2 q = p - uFrom[j / 5], d = vec2(cos(uFan[j]), sin(uFan[j])); float z = dot(q, d), x = abs(d.x * q.y - d.y * q.x);
     if (z < 0.) continue;
     float core = exp(-x * 620.), glow = exp(-x * 95.) * .22 + exp(-x * 17.) * .035;
-    c += (mix(uTint, vec3(1., .45, .4), .5) * core * 1.7 + uTint * glow * (.4 + 2. * haze)) * (.7 + .5 * noise(vec2(z * 9. - uT * 3., float(j))));
+    c += (mix(uTint, mix(uHot, vec3(1.), .3), .5) * core * 1.7 + uTint * glow * (.4 + 2. * haze)) * (.7 + .5 * noise(vec2(z * 9. - uT * 3., float(j))));
   }
   return c * uLaser;
 }
@@ -134,7 +134,7 @@ export class FoilWorld implements World {
       this.laser = Math.max(this.laser, what === "drop" ? 2 : 0.35 * s + 0.75 * beat.glow);
       this.to = [rnd(0.35, 1.25), Math.PI - rnd(0.35, 1.25)];
       this.far = [rnd(0.03, 0.2), rnd(0.03, 0.2)];
-      if (c.flashes && c.t - this.lastLamp > 0.36) (this.lamp = what === "drop" ? 2.2 : 1.1 * s), (this.lastLamp = c.t);
+      if (c.flashes && c.t - this.lastLamp > 0.4) (this.lamp = what === "drop" ? 2.2 : 1.1 * s), (this.lastLamp = c.t);
     }
   }
 

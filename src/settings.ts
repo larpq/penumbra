@@ -1,4 +1,5 @@
 import { createStore } from "./store";
+import type { Dye, Ink } from "./visuals/dye";
 import type { LookId } from "./visuals/looks";
 
 export type Accent = "album" | "mono" | "ice" | "violet" | "rose" | "mint" | "amber";
@@ -22,6 +23,8 @@ export type Settings = {
   // visuals (src/visuals)
   look: LookId;
   last_look: LookId; // what the v key switches back on
+  look_dye: Partial<Record<LookId, Dye>>; // where each look gets its colour
+  look_ink: Partial<Record<LookId, Ink>>; // the colour picked for it
   look_power: number; // 0..1, how hard everything hits
   feel_beat: boolean; // follow the sound penumbra is playing (windows)
   beat_delay: number; // ms, for headphones that play late
@@ -61,6 +64,8 @@ export const DEFAULTS: Settings = {
   scale: 1,
   look: "off",
   last_look: "hexxed",
+  look_dye: {},
+  look_ink: {},
   look_power: 0.7,
   feel_beat: true,
   beat_delay: 0,
@@ -83,6 +88,7 @@ function load(): Settings {
     const raw = JSON.parse(localStorage.getItem(KEY) || "{}");
     if (raw.tint === false && !raw.accent) raw.accent = "mono"; // older setting
     delete raw.tint;
+    for (const k of ["look", "last_look"]) if (raw[k] === "film") raw[k] = "beast"; // film is gone
     return { ...DEFAULTS, ...raw };
   } catch {
     return DEFAULTS;

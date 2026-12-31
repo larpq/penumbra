@@ -85,7 +85,7 @@ export class Liquid {
     } else if (this.n < calm * 0.8) this.leak(rnd(w), -4, rnd(8, 60), 9, 0, 260);
 
     const walls = [...c.covers.filter((r) => r.w > 60), c.dock].filter((r) => r.w > 0 && r.h > 12);
-    const key = walls.map((r) => `${r.x | 0},${r.y | 0},${r.h | 0}`).join();
+    const key = walls.map((r) => `${r.x | 0},${r.y | 0},${r.w | 0},${r.h | 0}`).join();
     const order: Order = {
       dt, gx: 60 * Math.sin(c.t * 0.6) + 900 * beat.clap * Math.sin(c.t * 31), gy: 2300,
       shove: this.shove, pour: this.pour, blow: this.blow,
@@ -93,7 +93,7 @@ export class Liquid {
       drain: this.flood > 0 ? 0 : Math.max(0, Math.round((this.n - calm) * 0.012)),
       out: this.spare ?? new ArrayBuffer(max * 20),
     };
-    if (key !== this.walls) order.boxes = walls.map((r) => [r.x, r.y, r.w, r.h]);
+    if (key !== this.walls) order.boxes = walls.map((r) => [r.x, r.y, r.w, r.h, ...r.r]);
     if (!this.walls) order.size = [w, h, this.size[2], max];
     this.walls = key || "none";
     this.mouse = { ...c.mouse };

@@ -1,9 +1,12 @@
 import { context, drawTo, free, fullscreen, NOISE, Program, Quads, target, type GL, type Target } from "./gl";
 import { beat, type Hit } from "./beat";
 import { Crowns } from "./crown";
+import { Fur } from "./fur";
 import type { Liquid } from "./liquid";
-import { clamp, pick, rnd, wob, type Rect, type Scene } from "./scene";
+import { hidden } from "./place";
+import { bottomAt, clamp, pick, rnd, sideAt, topAt, wob, type Rect, type Scene } from "./scene";
 import { WET } from "./wet";
+import { sheet } from "./worlds/beast";
 
 /**
  * The layer that lies on the app and moves with it: liquid that runs down the
@@ -61,20 +64,19 @@ void main() {
   o = f;
 }`;
 
-/** Covers stay clean (1 in red), writing gets a thinner coat (green). */
+/** Covers stay clean (red), writing gets a thinner coat (green), and the dock floats above all of it (blue). b: how round every corner is. */
 const MASK = `
-in vec2 vP; flat in vec4 vA, vB; out vec4 o;
+in vec2 vP; flat in vec4 vA, vB; uniform vec4 uInto; out vec4 o;
 void main() {
-  vec2 c = (vA.xy + vA.zw) * .5, h = (vA.zw - vA.xy) * .5, q = abs(vP - c) - h + vB.w;
-  float d = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - vB.w;
-  float k = 1. - smoothstep(-.6, .6, d);
-  o = vB.z < .5 ? vec4(k, 0, 0, 0) : vec4(0, k, 0, 0);
+  vec2 c = (vA.xy + vA.zw) * .5, h = (vA.zw - vA.xy) * .5, d = vP - c;
+  float r = d.y < 0. ? (d.x < 0. ? vB.x : vB.y) : d.x < 0. ? vB.w : vB.z; vec2 q = abs(d) - h + r;
+  o = uInto * (1. - smoothstep(-.6, .6, length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r));
 }`;
 const BOX = QUAD.replace("float r = max(b.x, b.y) + 1.5;", "float r = 1.;").replace("vec2 d = a.zw - a.xy; float l = length(d);", "float l = 0.; vec2 d = vec2(0);").replace("vec2 p = mix(a.xy, a.zw, c.x * .5 + .5) + (x * c.x + y * c.y) * r;", "vec2 p = mix(a.xy, a.zw, c * .5 + .5) + c;");
 
 const LIGHT = `
 uniform sampler2D uFilm, uDrops, uMask, uPool; uniform vec2 uRes, uSize, uMouse; uniform vec3 uDeep, uThin, uTint;
-uniform float uT, uPx, uMetal, uLow, uKick, uFlash, uGrain, uVig, uPower, uLive, uLeaks; out vec4 o;
+uniform float uT, uPx, uMetal, uLow, uKick, uFlash, uGrain, uVig, uPower, uLive; out vec4 o;
 ${NOISE}${WET}
 float pool(vec2 u) { vec2 q = texture(uPool, u).rg; return q.r < .3 ? 0. : 10. * uPx * sqrt(smoothstep(.46, 4.2, q.r)) * (.3 + .8 * q.g / q.r); }
 vec4 F(vec2 u) { vec4 a = texture(uFilm, u); a.r = max(a.r, texture(uDrops, u).r); if (uLive > 0.) a.r = max(a.r, pool(u)); return a; }
@@ -82,7 +84,7 @@ void over(inout vec4 d, vec3 c, float a) { d = vec4(c * a, a) + d * (1. - a); }
 void main() {
   vec2 u = gl_FragCoord.xy / uRes, e = 1.15 / uRes, p = vec2(u.x, 1. - u.y) * uSize;
   vec4 c = F(u), l = F(u - vec2(e.x, 0)), r = F(u + vec2(e.x, 0)), d = F(u - vec2(0, e.y)), t = F(u + vec2(0, e.y));
-  vec2 m = texture(uMask, u).rg;
+  vec3 m = texture(uMask, u).rgb;
   o = vec4(0);
 
   // where the app is broken: dark inside, lit along one wall, glowing from deep down
@@ -108,8 +110,8 @@ void main() {
     vec2 g = vec2(r.r - l.r, t.r - d.r) / 2.3;
     vec3 n = normalize(vec3(-g * mix(1.5, .9, uMetal), 1.));
     float fp = length(fwidth(n.xy));
-    float k = smoothstep(.10, .62, h) * (1. - m.r);
-    float live = uLive > 0. ? smoothstep(.2, 1.2, pool(u) / uPx) : 0.;
+    float deep = uLive > 0. ? pool(u) / uPx : 0., live = smoothstep(.2, 1.2, deep);
+    float k = smoothstep(.10, .62, h) * (1. - max(m.r, m.b * step(.02, deep)));
     vec4 b = wet(n, h * .62, 1., fp * .5, uDeep, uThin, uMetal * (1. + .92 * live), uTint, uKick * .8);
     over(o, b.rgb, k * mix(b.a, b.a * .62, m.g));
   }
@@ -122,14 +124,6 @@ void main() {
   o.rgb = pow(max(o.rgb, 0.), vec3(1. / 2.2)) * pow(max(o.a, 1e-4), .545);
   o.rgb += pow(uTint * (uFlash * (.25 + .75 * v)), vec3(1. / 2.2));
 
-  // light leaking into the camera, dust and hairs on the film
-  if (uLeaks > 0.) {
-    vec2 z = vec2(p.x / uSize.y, u.y); float n = fbm(z * 1.3 + vec2(uT * .09, uT * .05)), edge = max(smoothstep(.15, -.10, u.x + n * .24 - .11), smoothstep(.90, 1.14, u.x + n * .20));
-    float wash = edge * edge * smoothstep(.36, .8, fbm(vec2(z.y * 1.1 - uT * .13, uT * .07) + 7.)) * uLeaks * .6;
-    o.rgb += pow(mix(vec3(1., .10, .015), vec3(1., .52, .16), smoothstep(.2, .9, wash)) * wash, vec3(1. / 2.2)) * .8;
-    float f = floor(uT * 12.); vec2 g = p / 70., i = floor(g); float h = hash(i + f * 1.7);
-    if (h > .992) { vec2 q = fract(g) - .5 - (hash2(i + f) - .5) * .6; float s = h > .9975 ? abs(length(q - vec2(.1)) - .22) * 70. - .5 : length(q * vec2(1., 1.6)) * 70. - 1.1 * hash(i + 3.); o = mix(o, vec4(h > .996 ? vec3(.75, .72, .66) : vec3(.0), 1.) * .55, clamp(1. - s, 0., 1.) * .7); }
-  }
 
   // film grain, darker and lighter
   float g = hash(gl_FragCoord.xy + fract(uT * 7.13) * 311.) - .5;
@@ -137,10 +131,10 @@ void main() {
 }`;
 
 const SPARK = `
-in vec2 vP; flat in vec4 vA, vB; uniform vec3 uTint; out vec4 o;
+in vec2 vP; flat in vec4 vA, vB; uniform vec3 uTint, uHot; out vec4 o;
 void main() {
   vec2 d = vA.zw - vA.xy, q = vP - vA.xy; float t = clamp(dot(q, d) / max(dot(d, d), 1e-6), 0., 1.), e = length(q - d * t) / vB.x;
-  float k = max(0., 1. - e); vec3 c = mix(uTint, vec3(1., .72, .42), k * k) * k * k * vB.w;
+  float k = max(0., 1. - e); vec3 c = mix(uTint, mix(uHot, vec3(1.), .6), k * k) * k * k * vB.w;
   o = vec4(pow(c, vec3(1. / 2.2)) * .9, 0);
 }`;
 
@@ -159,7 +153,7 @@ const BLOB_F = `
 in vec2 vC; flat in vec2 vH; out vec4 o;
 void main() { float k = max(0., 1. - dot(vC, vC)); k *= k * k; o = vec4(k, k * (.5 + vH.x) / (1. + vH.y * .0012), 0, 0); }`;
 
-type Run = { x: number; y: number; r: number; v: number; seed: number; scrolls: boolean; wall: Rect | null; side: number; born: number };
+type Run = { x: number; y: number; r: number; v: number; seed: number; scrolls: boolean; wall: Rect | null; side: number; bend: number; way: [number, number]; born: number };
 type Drip = { x: number; y: number; r: number; len: number; max: number; v: number; loose: boolean; scrolls: boolean };
 type Fly = { x: number; y: number; vx: number; vy: number; r: number; t: number; end: number; near: number };
 type Line = { x0: number; y0: number; x1: number; y1: number; r0: number; r1: number; at: number; heat: number };
@@ -195,7 +189,7 @@ export class Front {
   private masked = "";
   private flash = 0;
   private lastFlash = -9;
-  private leaks = 0;
+  private fur: { draw: Fur; locks: Quads; field: WebGLTexture } | null = null;
   private quiet = 0;
 
   constructor(readonly canvas: HTMLCanvasElement) {
@@ -240,7 +234,7 @@ export class Front {
   // ---- things that happen ------------------------------------------------
 
   private run(x: number, y: number, r: number, scrolls = false) {
-    if (this.runs.length < 110) this.runs.push({ x, y, r, v: 0, seed: rnd(1e3), scrolls, wall: null, side: 0, born: 0 });
+    if (this.runs.length < 110) this.runs.push({ x, y, r, v: 0, seed: rnd(1e3), scrolls, wall: null, side: 0, bend: 0, way: [0, 1], born: 0 });
   }
 
   private drip(x: number, y: number, r: number, scrolls = false) {
@@ -317,11 +311,11 @@ export class Front {
     }
   }
 
-  /** The page moved under the liquid by this much. */
-  scroll(dx: number, dy: number) {
+  /** The page in `main` moved under the liquid by this much. */
+  scroll(dx: number, dy: number, main: Rect) {
     this.shift[0] += dx;
     this.shift[1] += dy;
-    for (const l of [this.runs, this.drips]) for (const q of l) if (q.scrolls) (q.x -= dx), (q.y -= dy);
+    for (const l of [this.runs, this.drips]) for (const q of l) if (q.scrolls || inside(main, q.x, q.y)) (q.x -= dx), (q.y -= dy);
   }
 
   /** Another page: the old one takes its stains with it. */
@@ -334,7 +328,6 @@ export class Front {
   hit(what: Hit, s: number, c: Scene) {
     const k = c.power * c.look.liquid;
     const d = c.power * c.look.damage;
-    if (what === "drop" || (what === "clap" && s > 0.5)) this.leaks = Math.max(this.leaks, what === "drop" ? 1.4 : s * 0.8);
     if (k > 0 && what === "kick") {
       const n = s * (1 + 2.4 * k) * (0.5 + rnd());
       for (let i = 0; i < n; i++) this.leak(c, rnd(1.3, 2.2 + 2.6 * s * k));
@@ -369,7 +362,7 @@ export class Front {
       this.spark(p.x, p.y, (4 + 18 * s) * c.look.sparks * c.power);
     }
     // never more than about three flashes a second, and only faint ones unless they're switched on
-    if ((what === "drop" || (s > 0.6 && what !== "hat")) && c.t - this.lastFlash > 0.36) {
+    if ((what === "drop" || (s > 0.6 && what !== "hat")) && c.t - this.lastFlash > 0.4) {
       this.lastFlash = c.t;
       this.flash = (what === "drop" ? 1 : s * 0.6) * (c.flashes ? 1 : 0.16) * c.power;
     }
@@ -380,21 +373,40 @@ export class Front {
     const w = rnd();
     const { stage, panels, covers } = c;
     if (w < 0.34) return this.run(rnd(6, c.w - 6), -4, r);
-    if (w < 0.62 && stage.w) return this.run(stage.x + rnd(14, stage.w - 14), stage.y + 1, r);
+    if (w < 0.62 && stage.w) {
+      const x = stage.x + rnd(6, stage.w - 6);
+      return this.run(x, topAt(stage, x) + 1, r);
+    }
     const list = w < 0.8 && panels.length ? panels : covers;
     const p = pick(list.filter((q) => q.y + q.h > 40 && q.y < c.h - 30));
     if (!p) return this.run(rnd(6, c.w - 6), -4, r);
     const inMain = inside(c.main, p.x + p.w / 2, p.y + p.h / 2);
-    if (list === panels && p.y > 30) this.run(p.x + rnd(10, p.w - 10), p.y + 1, r, inMain);
-    else this.drip(p.x + rnd(p.r, p.w - p.r), p.y + p.h, r * 0.9, inMain);
+    const x = p.x + rnd(6, p.w - 6);
+    if (list === panels && p.y > 30) this.run(x, topAt(p, x) + 1, r, inMain);
+    else this.drip(x, bottomAt(p, x), r * 0.9, inMain);
   }
 
-  /** A point on an edge, and the way out from it. */
+  /** A point on an edge, and the way out from it. Away from writing if it can be helped. */
   private edge(c: Scene) {
+    let best = this.anyEdge(c);
+    const mess = (p: { x: number; y: number }) => hidden(p.x - 80, p.y - 70, 160, 140, c.text.map((r) => ({ ...r, k: 1 })));
+    let least = mess(best);
+    for (let i = 0; i < 6 && least > 0.02; i++) {
+      const p = this.anyEdge(c);
+      const m = mess(p);
+      if (m < least) (least = m), (best = p);
+    }
+    return best;
+  }
+  private anyEdge(c: Scene) {
     const p = pick([...c.covers.slice(0, 14), ...c.panels, c.stage].filter((q) => q.w > 60 && q.y < c.h - 20 && q.y + q.h > 60)) ?? c.main;
     const right = rnd() < 0.5;
-    if (rnd() < 0.5) return { x: right ? p.x + p.w : p.x, y: p.y + rnd(0.1, 0.9) * p.h, a: right ? 0 : Math.PI };
-    return { x: p.x + rnd(0.1, 0.9) * p.w, y: right ? p.y : p.y + p.h, a: right ? -Math.PI / 2 : Math.PI / 2 };
+    if (rnd() < 0.5) {
+      const y = p.y + rnd(0.1, 0.9) * p.h;
+      return { x: sideAt(p, y, right), y, a: right ? 0 : Math.PI };
+    }
+    const x = p.x + rnd(0.1, 0.9) * p.w;
+    return { x, y: right ? topAt(p, x) : bottomAt(p, x), a: right ? -Math.PI / 2 : Math.PI / 2 };
   }
 
   // ---- every frame ---------------------------------------------------------
@@ -419,36 +431,63 @@ export class Front {
       const goal = 26 * q.r ** 1.45 * stick * push;
       q.v += (goal - q.v) * (1 - Math.exp(-dt * 9));
       const ds = Math.min(q.v * dt, 26);
+      if (q.wall && !c.covers.includes(q.wall)) q.wall = same(q.wall, c.covers); // measured again
       let { x, y } = q;
-      const w = q.wall;
-      if (w) {
-        // along the top of a cover, then over its corner
-        x += q.side * ds * 0.8;
-        y = w.y - q.r * 0.35;
-        if (x < w.x - q.r * 0.7 || x > w.x + w.w + q.r * 0.7) q.wall = null;
-      } else {
-        y += ds;
-        x += ds * (0.32 * wob(y * 0.017 + q.seed * 3) + 0.16 * wob(y * 0.06 + q.seed * 7));
-        for (const r of c.covers) {
-          if (x < r.x - q.r * 0.6 || x > r.x + r.w + q.r * 0.6 || y < r.y - 1 || y > r.y + r.h) continue;
-          if (q.y <= r.y + 6) {
-            q.wall = r;
-            q.side = x < r.x + r.w * (0.5 + 0.2 * wob(q.seed)) ? -1 : 1;
-            y = r.y - q.r * 0.35;
-          } else x = x < r.x + r.w / 2 ? r.x - q.r * 0.7 : r.x + r.w + q.r * 0.7;
-          break;
+      for (let left = ds; left > 0; left -= 6) {
+        const d = Math.min(left, 6);
+        const w = q.wall;
+        const off = q.r * 0.4;
+        if (w) {
+          // along the top of a cover, around its corner and down the side
+          const round = w.r[q.side < 0 ? 0 : 1];
+          const end = q.side < 0 ? w.x + round : w.x + w.w - round;
+          if (!q.bend && (end - x) * q.side > 0) {
+            x += q.side * d * 0.8;
+            y = w.y - off;
+          } else {
+            q.bend += (d * (0.5 + 0.5 * Math.sin(q.bend + 0.25))) / (round + off);
+            const a = Math.min(q.bend, Math.PI / 2);
+            x = end + q.side * Math.sin(a) * (round + off);
+            y = w.y + round - Math.cos(a) * (round + off);
+            if (q.bend >= Math.PI / 2) (q.wall = null), (q.bend = 0);
+          }
+        } else {
+          y += d;
+          x += d * (0.32 * wob(y * 0.017 + q.seed * 3) + 0.16 * wob(y * 0.06 + q.seed * 7));
+          for (const r of c.covers) {
+            if (x < r.x - off || x > r.x + r.w + off || y < r.y - off || y > r.y + r.h) continue;
+            const right = x > r.x + r.w * (0.5 + 0.2 * wob(q.seed));
+            const round = r.r[+right];
+            if (y < r.y + round || q.y <= r.y + 6) {
+              const top = topAt(r, x) - off;
+              if (y < top) continue;
+              // it lands on top, or somewhere on the curve
+              q.wall = r;
+              q.side = right ? 1 : -1;
+              const past = (x - (right ? r.x + r.w - round : r.x + round)) * q.side;
+              q.bend = past > 0 ? Math.asin(Math.min(1, past / (round + off))) + 1e-3 : 0;
+              y = top;
+            } else {
+              const side = x > r.x + r.w / 2;
+              x = sideAt(r, y, side) + (side ? off : -off) * 1.6;
+            }
+            break;
+          }
         }
+        const r1 = q.r * (0.62 + 0.16 * wob(y * 0.11 + q.seed));
+        m.add(q.x, q.y, x, y, r1, r1, 0, 0.42);
+        const l = Math.hypot(x - q.x, y - q.y);
+        q.r -= l * (0.0016 + 0.0009 * q.r);
+        if (l > 0) for (const i of [0, 1] as const) q.way[i] += (((i ? y - q.y : x - q.x) / l) - q.way[i]) * Math.min(1, l / 7);
+        q.x = x;
+        q.y = y;
       }
-      const r1 = q.r * (0.62 + 0.16 * wob(y * 0.11 + q.seed));
-      if (ds > 0.02) m.add(q.x, q.y, x, y, r1, r1, 0, 0.42);
-      q.r -= Math.hypot(x - q.x, y - q.y) * (0.0016 + 0.0009 * q.r);
-      q.x = x;
-      q.y = y;
       if (q.r < 0.9 || y > c.h + 12) {
         m.add(x, y, x, y + 1, Math.max(q.r, 1.2) * 1.25, Math.max(q.r, 1.2) * 1.2, 2, 0.5);
         return false;
       }
-      d.add(x, y - q.r * 1.5 - q.v * 0.012, x, y, q.r * 0.7, q.r * 1.16, 2, 0.62);
+      const tail = q.r * 1.5 + q.v * 0.012;
+      d.add(x - q.way[0] * tail, y - q.way[1] * tail, x, y, q.r * 0.7, q.r * 1.16, 2, 0.62);
       return true;
     });
 
@@ -468,9 +507,9 @@ export class Front {
       q.v += 1900 * dt;
       const y = q.y + q.v * dt;
       // it lands on whatever is below: another cover, a panel, the bottom of the window
-      const floor = c.covers.find((r) => q.x > r.x && q.x < r.x + r.w && q.y < r.y && y >= r.y);
+      const floor = c.covers.find((r) => q.x > r.x && q.x < r.x + r.w && q.y < topAt(r, q.x) && y >= topAt(r, q.x));
       if (floor || y > c.h) {
-        const fy = floor ? floor.y : c.h;
+        const fy = floor ? topAt(floor, q.x) : c.h;
         this.splash(q.x, fy - 1, 0.02 + q.r * 0.02, -Math.PI / 2, 1.6);
         if (floor) this.run(q.x, fy - 7, q.r, q.scrolls);
         return false;
@@ -546,6 +585,35 @@ export class Front {
     gl.bindVertexArray(null);
   }
 
+  /** The beast's fur hangs a little way over the top of every cover. */
+  private hem(c: Scene) {
+    const { gl } = this;
+    if (!this.fur) {
+      const field = gl.createTexture()!;
+      gl.bindTexture(gl.TEXTURE_2D, field);
+      for (const q of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, q, gl.LINEAR);
+      for (const q of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, q, gl.CLAMP_TO_EDGE);
+      this.fur = { draw: new Fur(gl), locks: new Quads(gl, 1500), field };
+    }
+    const { draw, locks, field } = this.fur;
+    for (const r of c.covers) {
+      if (r.w < 60 || !r.r[0]) continue; // too small, or cut off at the top
+      const n = Math.round(r.w / 8);
+      for (let i = 0; i < n; i++) {
+        const f = (s: number) => ((Math.sin((i + 1) * 91.7 * s + r.w * 1.7 + Math.round(r.x)) * 43758.5453) % 1 + 1) % 1;
+        const u = (i + 0.2 + 0.6 * f(1)) / n;
+        const x = r.x + u * r.w;
+        locks.add(x, topAt(r, x) - 13 - 7 * f(2), 30 + 17 * f(3), 15 + 7 * f(4), (0.5 - u) * 0.35 + (f(5) - 0.5) * 0.5, f(6), 0.35 + 0.65 * f(7), 0.95);
+      }
+    }
+    gl.bindTexture(gl.TEXTURE_2D, field);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, sheet.nx, sheet.ny, 0, gl.RGBA, gl.FLOAT, sheet.data);
+    draw.draw(locks, {
+      uField: { tex: field }, uQuiet: { tex: field }, uEyes: NOBODY, uSize: this.size, uRes: [this.canvas.width, this.canvas.height], uT: c.t % 3600, uStand: 0, uShiver: beat.hat, uQuietly: 0, uUnder: 0, uRoot: 0.4, uMask: this.mask!, uBelow: 1,
+      uTint: c.look.light, uHot: c.look.hot, uAlbum: c.album, uLow: beat.low, uKick: beat.glow, uDrop: 0, uPower: c.power,
+    });
+  }
+
   /** False once there's nothing left to see, so the loop can rest. */
   frame(c: Scene, live: Liquid | null) {
     const { gl, px } = this;
@@ -555,15 +623,22 @@ export class Front {
     this.step(c);
 
     // the mask follows the page
-    const key = [c.covers, c.text].map((l) => l.map((r) => `${r.x | 0},${r.y | 0},${r.w | 0},${r.h | 0}`).join()).join("|");
+    const key = [c.covers, c.text, [c.dock]].map((l) => l.map((r) => `${r.x | 0},${r.y | 0},${r.w | 0},${r.h | 0}`).join()).join("|");
     if (key !== this.masked) {
       this.masked = key;
       drawTo(gl, this.mask, true);
       gl.enable(gl.BLEND);
       gl.blendEquation(gl.MAX);
-      for (const r of c.text) this.boxes.add(r.x, r.y, r.x + r.w, r.y + r.h, 0, 0, 1, 6);
-      for (const r of c.covers) this.boxes.add(r.x, r.y, r.x + r.w, r.y + r.h, 0, 0, 0, r.r);
-      this.box.use({ uSize: this.size });
+      for (const r of c.text) this.boxes.add(r.x, r.y, r.x + r.w, r.y + r.h, 6, 6, 6, 6);
+      this.box.use({ uSize: this.size, uInto: [0, 1, 0, 0] });
+      this.boxes.draw();
+      for (const r of c.covers) this.boxes.add(r.x, r.y, r.x + r.w, r.y + r.h, ...r.r);
+      this.box.use({ uSize: this.size, uInto: [1, 0, 0, 0] });
+      this.boxes.draw();
+      this.boxes.add(c.dock.x, c.dock.y, c.dock.x + c.dock.w, c.dock.y + c.dock.h, ...c.dock.r);
+      gl.blendEquation(gl.FUNC_ADD);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); // what's under it doesn't count there
+      this.box.use({ uSize: this.size, uInto: [0, 0, 1, 1] });
       this.boxes.draw();
     }
 
@@ -592,8 +667,6 @@ export class Front {
 
     if (live?.n) this.melt(live);
 
-    this.leaks = Math.max(beat.energy * 0.35, this.leaks * Math.exp(-c.dt / 0.7));
-
     // light it
     this.flash *= Math.exp(-c.dt / 0.07);
     gl.disable(gl.BLEND);
@@ -601,14 +674,15 @@ export class Front {
     this.light.use({
       uFilm: b, uDrops: this.wetNow!, uMask: this.mask!, uPool: this.pool!, uLive: live?.n ? 1 : 0, uRes: [this.canvas.width, H], uSize: this.size, uPx: px, uT: c.t % 97,
       uDeep: look.deep, uThin: look.thin, uTint: look.light, uMetal: look.metal, uLow: beat.low, uKick: beat.glow,
-      uFlash: this.flash, uGrain: look.grain, uVig: look.vignette, uPower: c.power, uLeaks: look.leaks * c.power * (0.5 + 0.9 * this.leaks),
+      uFlash: this.flash, uGrain: look.grain, uVig: look.vignette, uPower: c.power,
     });
     fullscreen(gl);
     this.crowns.draw(c, this.mask!, [this.canvas.width, H], this.size);
+    if (look.world === "beast") this.hem(c);
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.FUNC_ADD);
     gl.blendFunc(gl.ONE, gl.ONE);
-    this.glow.use({ uSize: this.size, uTint: look.light });
+    this.glow.use({ uSize: this.size, uTint: look.light, uHot: look.hot });
     this.lights.draw();
 
     this.quiet = busy ? 0 : this.quiet + c.dt;
@@ -620,4 +694,7 @@ export class Front {
   }
 }
 
+const NOBODY = new Float32Array(36);
+/** The same cover in a newer measurement, if it's still there. */
+const same = (r: Rect, list: Rect[]) => list.find((q) => Math.abs(q.x - r.x) < 3 && Math.abs(q.w - r.w) < 3 && Math.abs(q.y - r.y) < 30) ?? null;
 const inside = (r: Rect, x: number, y: number) => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h;

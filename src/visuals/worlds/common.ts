@@ -13,7 +13,7 @@ export type World = {
 export type MakeWorld = new (gl: GL) => World;
 
 export const COMMON = `
-uniform sampler2D uSmoke, uQuiet; uniform vec2 uRes, uSize, uC, uEye; uniform vec3 uTint, uAlbum;
+uniform sampler2D uSmoke, uQuiet; uniform vec2 uRes, uSize, uC, uEye; uniform vec3 uTint, uHot, uAlbum;
 /** uKick lights things up (kept to three times a second), uHit moves them */
 uniform float uT, uR, uLow, uMid, uHigh, uKick, uHit, uClap, uDrop, uEnergy, uPower, uPx; out vec4 o;
 ${NOISE}

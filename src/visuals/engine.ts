@@ -1,32 +1,27 @@
 import { player, isLocal } from "../player";
 import { nav } from "../nav";
 import { settings } from "../settings";
-import { cover } from "../colour";
+import { cover, lookInk } from "../colour";
 import { Back } from "./back";
 import { beat, listen, onHit, stepBeat } from "./beat";
+import { dyed, light as shine, type Ink } from "./dye";
 import { Front } from "./front";
-import { measure } from "./layout";
+import { measure, NONE as none } from "./layout";
 import { Liquid } from "./liquid";
 import { LOOKS } from "./looks";
 import { Rig } from "./rig";
 import type { RGB, Scene } from "./scene";
 
 const playing = () => !!player.get().track && !player.get().paused;
-/** A hue as linear light; covers without colour give a dim grey. */
-const light = (hue: number | null): RGB => {
-  if (hue === null) return [0.12, 0.12, 0.13];
-  const f = (n: number) => (0.5 + 0.45 * Math.cos(((hue - n) / 180) * Math.PI)) ** 2.2;
-  return [f(0), f(120), f(240)];
-};
+/** The cover as linear light; covers without colour give a dim grey. */
+const light = (ink: Ink | null): RGB => (ink ? shine(ink) : [0.12, 0.12, 0.13]);
 
-/** Runs a look: one loop that listens, moves the app and draws both layers. Returns how to stop it. */
-export function start(rig: HTMLElement, under: HTMLElement, over: HTMLElement) {
+/** Runs a look: one loop that listens, moves the app and draws both layers. Returns how to stop it; `lost` is told when the graphics driver did. */
+export function start(rig: HTMLElement, under: HTMLElement, over: HTMLElement, lost: () => void) {
   const canvas = (host: HTMLElement) => host.appendChild(document.createElement("canvas"));
   const front = new Front(canvas(over));
   const back = new Back(canvas(under));
   const camera = new Rig(rig, under);
-  const focus = document.createElement("div");
-  focus.className = "fx-focus";
   let live: Liquid | null = null;
   const off: (() => void)[] = [];
   const on = <K extends keyof WindowEventMap>(t: EventTarget, type: K, f: (e: WindowEventMap[K]) => void, o?: AddEventListenerOptions) => {
@@ -34,13 +29,10 @@ export function start(rig: HTMLElement, under: HTMLElement, over: HTMLElement) {
     off.push(() => t.removeEventListener(type, f as EventListener, o));
   };
 
-  const none = { x: 0, y: 0, w: 0, h: 0, r: 0 };
   const c: Scene = {
     w: innerWidth, h: innerHeight, t: 0, dt: 0, look: LOOKS.hexxed, power: 0.7, flashes: false, album: [0.1, 0.1, 0.1],
-    mouse: { x: innerWidth / 2, y: innerHeight / 2 }, playing: false, main: none, stage: none, dock: none, covers: [], panels: [], text: [],
+    mouse: { x: innerWidth / 2, y: innerHeight / 2 }, playing: false, main: none, stage: none, dock: none, art: null, covers: [], panels: [], text: [],
   };
-
-  const sharp = { ...c.mouse };
 
   // ---- following the app ----------------------------------------------------
   let quality = 1;
@@ -58,18 +50,23 @@ export function start(rig: HTMLElement, under: HTMLElement, over: HTMLElement) {
   let stale = 0; // seconds until the layout is measured again
   let moving = 0; // a page is sliding in: measure often
   const look = () => {
+    camera.rest();
     Object.assign(c, measure(rig));
-    camera.find();
+    camera.find(c);
     stale = 0.5;
   };
 
+  let wanted = c.look; // the colours change over, they don't jump
   const follow = () => {
     const s = settings.get();
-    if (s.look !== "off") c.look = LOOKS[s.look];
+    if (s.look !== "off") {
+      const ink = lookInk();
+      const next = ink ? dyed(LOOKS[s.look], ink) : LOOKS[s.look];
+      if (next.world !== c.look.world || !c.t) c.look = { ...next };
+      wanted = next;
+    }
     c.power = 0.25 + 0.75 * s.look_power;
     c.flashes = s.flashes;
-    if (s.look !== "film") focus.remove();
-    else if (!focus.isConnected) over.prepend(focus);
     const pours = s.live_liquid && c.look.liquid > 0;
     if (pours && !live) (live = new Liquid()).resize(c.w, c.h);
     if (!pours && live) live = (live.destroy(), null);
@@ -91,7 +88,10 @@ export function start(rig: HTMLElement, under: HTMLElement, over: HTMLElement) {
     back.name(p.track?.name ?? "penumbra", song + (p.track?.artists?.[0]?.name ?? ""), c.t);
   };
   off.push(player.sub(track));
-  const paint = () => (c.album = light(cover.get().hue));
+  const paint = () => {
+    c.album = light(cover.get().ink);
+    follow();
+  };
   off.push(cover.sub(paint));
   off.push(nav.sub(() => {
     front.turn(c.main);
@@ -110,7 +110,7 @@ export function start(rig: HTMLElement, under: HTMLElement, over: HTMLElement) {
     if (el.classList.contains("main")) {
       const d = el.scrollTop - (tops.get(el) ?? 0);
       tops.set(el, el.scrollTop);
-      front.scroll(0, d);
+      front.scroll(0, d, c.main);
       for (const l of [c.covers, c.panels, c.text]) for (const r of l) if (r.x < c.main.x + c.main.w && r.x + r.w > c.main.x) r.y -= d;
     }
     stale = Math.min(stale, 0.03);
@@ -134,6 +134,7 @@ export function start(rig: HTMLElement, under: HTMLElement, over: HTMLElement) {
   let slow = 0;
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame);
+    if (now <= last) return; // the first frame can carry a time from before the start
     const real = (now - last) / 1000;
     if (!c.playing && awake <= 0 && real < 1 / 26) return; // paused: it only smoulders, no need to hurry
     awake -= real;
@@ -154,31 +155,22 @@ export function start(rig: HTMLElement, under: HTMLElement, over: HTMLElement) {
     }
     moving -= c.dt;
     camera.step(c.dt);
-    if (focus.isConnected) {
-      // the focus is pulled to the cursor, not glued to it
-      for (const k of ["x", "y"] as const) sharp[k] += (c.mouse[k] - sharp[k]) * (1 - Math.exp(-c.dt * 5));
-      focus.style.setProperty("--fx", `${sharp.x.toFixed(1)}px`);
-      focus.style.setProperty("--fy", `${sharp.y.toFixed(1)}px`);
-    }
+    for (const k of ["light", "hot", "deep", "thin"] as const) c.look[k] = c.look[k].map((v, i) => v + (wanted[k][i] - v) * (1 - Math.exp(-c.dt * 4))) as RGB;
     try {
       back.frame(c);
       live?.frame(c);
       front.frame(c, live);
     } catch (e) {
       // a graphics driver that can't do it: better no visuals than a stuck app
-      cancelAnimationFrame(raf);
-      camera.rest();
       console.warn("visuals stopped:", e);
+      stop();
     }
   };
 
-  resize();
-  paint();
-  track();
-  raf = requestAnimationFrame(frame);
-  if (import.meta.env.DEV) (window as any).__fx = { c, front, back, camera, beat, live: () => live };
-
-  return () => {
+  let done = false;
+  const stop = () => {
+    if (done) return;
+    done = true;
     cancelAnimationFrame(raf);
     off.forEach((f) => f());
     camera.rest();
@@ -188,4 +180,17 @@ export function start(rig: HTMLElement, under: HTMLElement, over: HTMLElement) {
     over.replaceChildren();
     under.replaceChildren();
   };
+  for (const v of [front.canvas, back.canvas]) {
+    const f = () => (stop(), lost());
+    v.addEventListener("webglcontextlost", f);
+    off.push(() => v.removeEventListener("webglcontextlost", f));
+  }
+
+  resize();
+  paint();
+  track();
+  raf = requestAnimationFrame(frame);
+  if (import.meta.env.DEV) (window as any).__fx = { c, front, back, camera, beat, live: () => live };
+
+  return stop;
 }

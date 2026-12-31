@@ -1,11 +1,13 @@
 /**
  * A real liquid, solved in two dimensions the way films do it (FLIP): thousands
  * of drops carry the motion, a grid makes sure none of them squeeze together.
- * Covers and the dock are solid, the window is the glass it sloshes in.
+ * Covers and the dock are solid, round corners and all, the window is the glass
+ * it sloshes in.
  * No page or worker code in here, so it can be tested on its own.
  */
 
-export type Box = [x: number, y: number, w: number, h: number];
+/** The last four: how round the corners are, from the top left clockwise. */
+export type Box = [x: number, y: number, w: number, h: number, tl: number, tr: number, br: number, bl: number];
 export type Push = { x: number; y: number; r: number; vx: number; vy: number };
 
 const AIR = 0;
@@ -30,6 +32,10 @@ export class Flip {
   private wv: Float32Array;
   private kind: Uint8Array;
   private wall: Uint8Array;
+  /** how much of every cell's left and top edge is open: 1 = all of it, 0 = wall */
+  private au: Float32Array;
+  private av: Float32Array;
+  private far: Float32Array;
   private dens: Float32Array;
   private start: Int32Array;
   private sorted: Int32Array;
@@ -49,6 +55,7 @@ export class Flip {
     this.seed = new Float32Array(max);
     this.vx = new Float32Array(max);
     this.vy = new Float32Array(max);
+    this.au = f(); this.av = f(); this.far = new Float32Array((this.nx + 1) * (this.ny + 1));
     this.u = f(); this.v = f(); this.pu = f(); this.pv = f(); this.wu = f(); this.wv = f(); this.dens = f();
     this.kind = new Uint8Array(c);
     this.wall = new Uint8Array(c);
@@ -59,15 +66,31 @@ export class Flip {
 
   /** What the liquid can't go through. The grid has one extra row of wall all around; the top is open. */
   solids(boxes: Box[]) {
-    const { nx, ny, cell, wall } = this;
+    const { nx, ny, cell, wall, au, av, far } = this;
     this.boxes = boxes;
-    wall.fill(0);
-    for (let j = 0; j < ny; j++) wall[j * nx] = wall[j * nx + nx - 1] = 1;
-    for (let i = 0; i < nx; i++) wall[(ny - 1) * nx + i] = 1;
-    for (const [x, y, w, h] of boxes) {
-      for (let j = Math.max(1, Math.round(y / cell) + 1); j < Math.min(ny - 1, Math.round((y + h) / cell) + 1); j++)
-        for (let i = Math.max(1, Math.round(x / cell) + 1); i < Math.min(nx - 1, Math.round((x + w) / cell) + 1); i++) wall[j * nx + i] = 1;
+    // how far every crossing of the grid is from the nearest shape, less than zero inside
+    far.fill(1e3);
+    const row = nx + 1;
+    for (const b of boxes) {
+      const i0 = Math.max(0, Math.floor(b[0] / cell)), i1 = Math.min(nx, Math.ceil((b[0] + b[2]) / cell) + 2);
+      const j0 = Math.max(0, Math.floor(b[1] / cell)), j1 = Math.min(ny, Math.ceil((b[1] + b[3]) / cell) + 2);
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) far[j * row + i] = Math.min(far[j * row + i], away(b, (i - 1) * cell, (j - 1) * cell));
     }
+    // edges a round corner cuts through stay partly open, so the liquid follows the curve and not a staircase
+    const open = (a: number, b: number) => (a >= 0 && b >= 0 ? 1 : a <= 0 && b <= 0 ? 0 : Math.max(a, b) / Math.abs(a - b));
+    for (let j = 0; j < ny; j++) {
+      for (let i = 0; i < nx; i++) {
+        const o = j * nx + i;
+        const n = j * row + i;
+        au[o] = i <= 1 || i === nx - 1 || j === ny - 1 ? 0 : open(far[n], far[n + row]);
+        av[o] = j === 0 || j === ny - 1 || i === 0 || i === nx - 1 ? 0 : open(far[n], far[n + 1]);
+      }
+    }
+    for (let j = 0; j < ny; j++)
+      for (let i = 0; i < nx; i++) {
+        const o = j * nx + i;
+        wall[o] = +(i === 0 || i === nx - 1 || j === ny - 1 || (j > 0 && au[o] + au[o + 1] + av[o] + av[o + nx] === 0));
+      }
   }
 
   add(x: number, y: number, vx: number, vy: number) {
@@ -123,7 +146,7 @@ export class Flip {
       x[i] += a * dt; y[i] += b * dt;
     }
     this.spread();
-    this.collide(push);
+    this.collide(push, dt);
     this.toGrid();
     this.solve();
     this.fromGrid();
@@ -172,25 +195,49 @@ export class Flip {
     }
   }
 
-  private collide(push: Push | null) {
-    const { n, x, y, vx, vy, w, h, boxes } = this;
-    const e = this.gap * 0.5;
+  private collide(push: Push | null, dt: number) {
+    const { n, x, y, vx, vy, w, h, boxes, gap } = this;
+    const e = gap * 0.5;
+    const near = gap * 1.6;
+    const cling = 1000 * dt; // it sticks to what it runs over a little, so it goes around corners and down the side
     for (let i = 0; i < n; i++) {
       let px = x[i];
       let py = y[i];
       for (let k = 0; k < boxes.length; k++) {
         const b = boxes[k];
-        const l = px - b[0];
-        const t = py - b[1];
-        if (l <= -e || t <= -e || l >= b[2] + e || t >= b[3] + e) continue;
-        // out through the nearest side
-        const r = b[2] + e - l;
-        const u = b[3] + e - t;
-        const m = Math.min(l + e, r, t + e, u);
-        if (m === t + e) (py = b[1] - e), vy[i] > 0 && (vy[i] = 0);
-        else if (m === l + e) (px = b[0] - e), vx[i] > 0 && (vx[i] = 0);
-        else if (m === r) (px = b[0] + b[2] + e), vx[i] < 0 && (vx[i] = 0);
-        else (py = b[1] + b[3] + e), vy[i] < 0 && (vy[i] = 0);
+        const hx = b[2] / 2;
+        const hy = b[3] / 2;
+        const dx = px - b[0] - hx;
+        const dy = py - b[1] - hy;
+        const ax = dx < 0 ? -dx : dx;
+        const ay = dy < 0 ? -dy : dy;
+        if (ax >= hx + near || ay >= hy + near) continue;
+        const r = dy < 0 ? (dx < 0 ? b[4] : b[5]) : dx < 0 ? b[7] : b[6];
+        const qx = ax - hx + r;
+        const qy = ay - hy + r;
+        // the way out, and how far it is
+        let ux = 0;
+        let uy = 0;
+        let d: number;
+        if (qx > 0 && qy > 0) {
+          const l = Math.sqrt(qx * qx + qy * qy);
+          d = l - r;
+          ux = qx / l;
+          uy = qy / l;
+        } else if (qx > qy) (d = ax - hx), (ux = 1);
+        else (d = ay - hy), (uy = 1);
+        if (d >= near) continue;
+        if (dx < 0) ux = -ux;
+        if (dy < 0) uy = -uy;
+        if (d >= e) {
+          vx[i] -= ux * cling;
+          vy[i] -= uy * cling;
+          continue;
+        }
+        px += ux * (e - d);
+        py += uy * (e - d);
+        const into = vx[i] * ux + vy[i] * uy;
+        if (into < 0) (vx[i] -= into * ux), (vy[i] -= into * uy);
       }
       if (push) {
         const dx = px - push.x;
@@ -212,7 +259,7 @@ export class Flip {
   // u sits on the left edge of a cell, v on its top edge
 
   private toGrid() {
-    const { n, x, y, vx, vy, cell, nx, ny, u, v, wu, wv, kind, wall, dens, pu, pv } = this;
+    const { n, x, y, vx, vy, cell, nx, ny, u, v, wu, wv, kind, wall, dens, pu, pv, au, av } = this;
     u.fill(0); v.fill(0); wu.fill(0); wv.fill(0); dens.fill(0);
     const c = nx * ny;
     for (let i = 0; i < c; i++) kind[i] = wall[i] ? SOLID : AIR;
@@ -254,15 +301,8 @@ export class Flip {
       dens[o] += (1 - fx) * (1 - fy); dens[o + 1] += fx * (1 - fy); dens[o + nx] += (1 - fx) * fy; dens[o + nx + 1] += fx * fy;
     }
     for (let i = 0; i < c; i++) {
-      if (wu[i] > 0) u[i] /= wu[i];
-      if (wv[i] > 0) v[i] /= wv[i];
-    }
-    for (let j = 0; j < ny; j++) {
-      for (let i = 0; i < nx; i++) {
-        const o = j * nx + i;
-        if (wall[o] || (i > 0 && wall[o - 1])) u[o] = 0;
-        if (wall[o] || (j > 0 && wall[o - nx])) v[o] = 0;
-      }
+      u[i] = wu[i] > 0 && au[i] > 0 ? u[i] / wu[i] : 0;
+      v[i] = wv[i] > 0 && av[i] > 0 ? v[i] / wv[i] : 0;
     }
     pu.set(u);
     pv.set(v);
@@ -270,21 +310,23 @@ export class Flip {
 
   /** Nothing may flow in faster than it flows out. */
   private solve() {
-    const { nx, ny, u, v, kind, wall, dens } = this;
+    const { nx, ny, u, v, kind, au, av, dens } = this;
     const rest = 3.6; // drops per full cell
     for (let it = 0; it < 26; it++) {
       for (let j = 1; j < ny - 1; j++) {
         for (let o = j * nx + 1, e = o + nx - 2; o < e; o++) {
           if (kind[o] !== LIQUID) continue;
-          const l = 1 - wall[o - 1], r = 1 - wall[o + 1], t = 1 - wall[o - nx], b = 1 - wall[o + nx];
+          const l = au[o], r = au[o + 1], t = av[o], b = av[o + nx];
           const s = l + r + t + b;
-          if (s === 0) continue;
-          let d = u[o + 1] - u[o] + v[o + nx] - v[o];
+          if (s < 0.02) continue;
+          let d = u[o + 1] * r - u[o] * l + v[o + nx] * b - v[o] * t;
           const crowd = dens[o] - rest;
           if (crowd > 0) d -= crowd * 38;
           const p = (-d / s) * 1.88;
-          u[o] -= l * p; u[o + 1] += r * p;
-          v[o] -= t * p; v[o + nx] += b * p;
+          if (l > 0) u[o] -= p;
+          if (r > 0) u[o + 1] += p;
+          if (t > 0) v[o] -= p;
+          if (b > 0) v[o + nx] += p;
         }
       }
     }
@@ -331,4 +373,14 @@ export class Flip {
       }
     }
   }
+}
+
+/** How far a point is from a shape with round corners; less than zero inside. */
+function away(b: Box, x: number, y: number) {
+  const dx = x - b[0] - b[2] / 2;
+  const dy = y - b[1] - b[3] / 2;
+  const r = dy < 0 ? (dx < 0 ? b[4] : b[5]) : dx < 0 ? b[7] : b[6];
+  const qx = Math.abs(dx) - b[2] / 2 + r;
+  const qy = Math.abs(dy) - b[3] / 2 + r;
+  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
 }

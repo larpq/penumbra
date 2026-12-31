@@ -1,12 +1,13 @@
 import { fullscreen, NOISE, Program, Quads, type GL, type Value } from "../gl";
 import type { Hit } from "../beat";
+import { blocks, hidden, pageKey, type Block } from "../place";
 import { rnd, type Scene } from "../scene";
 import { COMMON, type World } from "./common";
 
-/** bells: chrome bells hang behind the app in an acid storm. Every hit rings one of them. */
+/** bells: chrome bells hang on cords behind the app, in an acid storm. Every hit rings one of them, and the cursor can too. */
 
 const SKY = `${COMMON}
-uniform vec4 uWave[8], uRope[5]; uniform vec3 uBolt; uniform float uFlash;
+uniform vec4 uWave[8]; uniform vec3 uBolt; uniform float uFlash;
 float ridge(vec2 p) { return 1. - abs(2. * noise(p) - 1.); }
 void main() {
   vec2 u = gl_FragCoord.xy / uRes; float wide = uSize.x / uSize.y; vec2 p = vec2(u.x * wide, 1. - u.y);
@@ -34,72 +35,120 @@ void main() {
     c += mix(vec3(.9, 1., .85), uTint, .3) * (exp(-abs(x) * 420.) * 3. + exp(-abs(x) * 40.) * .18) * uBolt.z * e;
   }
   c += uTint * line * .55;
-  // the ropes they hang from
-  for (int i = 0; i < 5; i++) {
-    vec4 r = uRope[i]; vec2 d = r.zw - r.xy, m = p - r.xy; float t = clamp(dot(m, d) / dot(d, d), 0., 1.), x = length(m - d * t), k = .0022 + .0012 * float(i == 0);
-    float side = x / k; if (side < 1.) c = mix(vec3(.02), vec3(.55, .62, .55), pow(1. - side, 2.) * (.4 + .6 * noise(vec2(t * 260., 0.)))) * (.35 + .65 * t);
-  }
   c *= 1. - .45 * smoothstep(.35, 1., length((u - .5) * vec2(1.2, 1.)));
   o = done(c, u);
 }`;
 
-/** One bell in its own box: a.xy place, a.z size, a.w swing; b.x tip towards you, b.y ringing, b.z clapper, b.w how far away. */
+/** The cords, in short pieces: a from, to; b half as thick, how far along, light, how far away. */
+const PIECE = `
+layout(location=0) in vec4 a; layout(location=1) in vec4 b; uniform vec2 uSize; out vec3 vP; out vec2 vU; flat out vec4 vB;
+void main() {
+  vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1), d = a.zw - a.xy; float l = max(length(d), 1e-3); d /= l;
+  float r = b.x + 1.2, y = c.y * 2. - 1.; vec2 p = mix(a.xy - d * .6, a.zw + d * .6, c.x) + vec2(-d.y, d.x) * y * r;
+  vP = vec3(y * r / b.x, b.y + c.x * l, d.y); vB = b; vec2 k = p / uSize * 2. - 1.; vU = vec2(k.x, -k.y) * .5 + .5; gl_Position = vec4(k * vec2(1, -1), 0, 1);
+}`;
+/** Three strands twisted around each other. x: -1..1 across, s: how far along, in widths */
+const TWIST = `
+vec3 cord(float x, float s, vec3 tint, float glow, float flash) {
+  float a = asin(clamp(x, -1., 1.)), h = fract(s * .42 + a * .38), v = h * 2. - 1.;
+  vec3 n = normalize(vec3(x * .85 + v * .30, -v * .55, sqrt(max(0., 1. - x * x)) + .25));
+  float key = max(dot(n, normalize(vec3(-.55, .45, .70))), 0.), low = max(dot(n, normalize(vec3(.35, -.75, .35))), 0.), hair = .82 + .18 * sin(h * 38. + s * 2.);
+  float gap = smoothstep(1., .72, abs(v));
+  return (vec3(.80, .77, .70) * (.05 + .62 * key * key + .9 * flash) * hair + tint * low * (.30 + 1.3 * glow)) * mix(.16, 1., gap);
+}`;
+const CORD = `
+in vec3 vP; in vec2 vU; flat in vec4 vB; uniform sampler2D uQuiet; uniform vec3 uTint; uniform float uFlash, uPower, uLow, uKick; out vec4 o;
+${TWIST}
+void main() {
+  float k = clamp((1. - abs(vP.x)) * vB.x + .6, 0., 1.); if (k <= 0.) discard;
+  vec3 c = cord(vP.x, vP.y / (vB.x * 2.), uTint, .15 + .5 * uLow + .6 * uKick + vB.z, uFlash) * (1. - .55 * vB.w);
+  c *= (1. - .85 * texture(uQuiet, vU).r) * (.35 + .65 * uPower);
+  float m = max(max(c.r, c.g), c.b); c = pow(c * (m / (m + .012)) / (1. + m * .5), vec3(1. / 2.2));
+  o = vec4(c, .97) * k;
+}`;
+
+/** One bell in its own box: a.xy middle of the box, a.z pixels per unit, a.w swing; b.x tip towards you, b.y ringing, b.z clapper, b.w how far away. */
+const HALF = 1.14;
+/** Where the knot sits, and the middle of the box, in the bell's own units: its lip is at 0. */
+const KNOT = 1.3;
+const MID = 0.56;
 const BOX = `
 layout(location=0) in vec4 a; layout(location=1) in vec4 b; uniform vec2 uSize; out vec2 vP; out vec2 vU; flat out vec4 vA, vB;
 void main() {
-  vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.; vP = c * 1.02; vA = a; vB = b;
-  vec2 p = a.xy + c * 1.02 * a.z; vec2 k = p / uSize * 2. - 1.; vU = vec2(k.x, -k.y) * .5 + .5; gl_Position = vec4(k * vec2(1, -1), 0, 1);
+  vec2 c = (vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.) * vec2(${(HALF * 0.9).toFixed(3)}, ${HALF}); float s = sin(a.w), k0 = cos(a.w);
+  c = vec2(c.x * k0 - c.y * s, c.x * s + c.y * k0); vP = c; vA = a; vB = b;  // it turns with the bell
+  vec2 k = (a.xy + c * a.z) / uSize * 2. - 1.; vU = vec2(k.x, -k.y) * .5 + .5; gl_Position = vec4(k * vec2(1, -1), 0, 1);
 }`;
 const BELL = `
 in vec2 vP, vU; flat in vec4 vA, vB; uniform sampler2D uShape, uQuiet;
-${NOISE} uniform vec3 uTint, uAlbum; uniform float uT, uLow, uKick, uFlash, uPower; out vec4 o;
+${NOISE}${TWIST} uniform vec3 uTint, uAlbum; uniform float uT, uLow, uKick, uFlash, uPower; out vec4 o;
+float K;                                                                     // half as thick as the cord
 mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
-/** the turned shape is looked up, the loop on top and the clapper are worked out */
+/** the turned shape is looked up, the ring on top, the cord and the clapper are worked out */
 float shape(vec2 q) { vec2 u = vec2(q.x / .8, (q.y + .25) / 1.4); return texture(uShape, u).r + max(0., length(max(vec2(q.x - .8, abs(q.y - .45) - .7), 0.))); }
 float body(vec3 p) { return shape(vec2(length(p.xz), p.y)); }
-float loop_(vec3 p) { p.y -= 1.08; vec2 q = vec2(length(p.xy) - .085, p.z); return length(q) - .030; }
+float ring(vec3 p) { p.y -= 1.095; return length(vec2(length(p.xy) - .092, p.z)) - .027; }
 float clap(vec3 p) { p.y -= .92; p.xy = turn(vB.z) * p.xy; float rod = max(length(p.xz) - .016, max(p.y, -p.y - .92)); p.y += .93; return min(rod, length(p * vec3(1., .9, 1.)) - .082); }
-float map(vec3 p) { return min(min(body(p), loop_(p)), clap(p)); }
+float line(vec3 p, vec3 a, vec3 b, float r) { vec3 d = b - a, q = p - a; return length(q - d * clamp(dot(q, d) / dot(d, d), 0., 1.)) - r; }
+/** the cord: once through the ring, a knot, and two loose ends */
+float tie(vec3 p) {
+  if (p.y < .98) return 1.;
+  float d = length(vec2(length(vec2(p.y - 1.200 - K * .5, p.z)) - .031 - K, p.x)) - K;
+  vec3 q = p - vec3(0., ${KNOT.toFixed(2)}, 0.); float w = atan(q.x, q.z);
+  d = min(d, length(q * vec3(1., .86, 1.)) - K * (2.25 + .28 * sin(w * 2. + q.y / K * 1.9)));
+  d = min(d, line(q, vec3(.0, .0, K), vec3(.045 + K * 2.2, -.050 - K * 2.4, K * 2.4), K * .82));
+  return min(d, line(q, vec3(.0, .0, K), vec3(-.030 - K * 2.6, -.020 - K * 1.2, K * 2.2), K * .78));
+}
+float metal(vec3 p) { return min(min(body(p), ring(p)), clap(p)); }
+float map(vec3 p) { return min(metal(p), tie(p)); }
 vec3 sky(vec3 r) {
   float y = r.y + .06 * sin(r.x * 5. + 1.);
-  vec3 c = mix(vec3(.012, .016, .012), uTint * 1.1, smoothstep(-.12, -.85, y) * (.55 + .45 * uLow + .8 * uKick));
-  c = mix(c, vec3(.62, .68, .62) * (.55 + .35 * noise(r.xy * vec2(3., 9.) + 4.)), smoothstep(-.02, .05, y));
-  c = mix(c, vec3(.022, .028, .022), smoothstep(.12, .42, y));
-  c += vec3(1., 1.02, 1.) * 3.4 * smoothstep(.17, .12, abs(r.x + .40)) * smoothstep(-.16, -.04, y) * smoothstep(.86, .7, y);
-  c += vec3(1., 1.02, 1.) * 2. * smoothstep(.045, .02, abs(r.x + .16)) * smoothstep(-.10, 0., y) * smoothstep(.8, .7, y);
-  c += vec3(.9, 1., .9) * 2.6 * smoothstep(.09, .05, abs(r.x - .74)) * smoothstep(-.3, 0., y);
+  vec3 pale = mix(vec3(.62), uTint, .10), c = mix(vec3(.013), uTint * 1.1, smoothstep(-.12, -.85, y) * (.55 + .45 * uLow + .8 * uKick));
+  c = mix(c, pale * (.55 + .35 * noise(r.xy * vec2(3., 9.) + 4.)), smoothstep(-.02, .05, y));
+  c = mix(c, vec3(.024), smoothstep(.12, .42, y));
+  c += vec3(1.) * 3.4 * smoothstep(.17, .12, abs(r.x + .40)) * smoothstep(-.16, -.04, y) * smoothstep(.86, .7, y);
+  c += vec3(1.) * 2. * smoothstep(.045, .02, abs(r.x + .16)) * smoothstep(-.10, 0., y) * smoothstep(.8, .7, y);
+  c += vec3(.96) * 2.6 * smoothstep(.09, .05, abs(r.x - .74)) * smoothstep(-.3, 0., y);
   c += uAlbum * .7 * smoothstep(.3, .9, r.x) * smoothstep(.0, .3, y);
   return c * (1. + 1.6 * uFlash);
 }
 void main() {
-  vec3 ro = vec3(vP.x, -vP.y, 3.), rd = normalize(vec3(vP.x * .16, -vP.y * .16, -1.));
-  mat2 A = turn(-vA.w), B = turn(vB.x);
-  // into the bell's own space: hung at the loop, swung sideways, tipped towards you
-  ro.xy = A * ro.xy; rd.xy = A * rd.xy; ro.yz = B * ro.yz; rd.yz = B * rd.yz; ro.y += .52;
-  float t = 2.1, d = 1., low = 9.; int i = 0;
-  for (; i < 60; i++) { d = map(ro + rd * t); low = min(low, d); if (d < .0012 || t > 4.1) break; t += d * .92; }
-  float px = 1.6 / vA.z, dim = 1. - .55 * vB.w;
-  // a rim of acid light around it, brighter while it rings
-  float halo = exp(-max(low, 0.) * 34.) * (.10 + .55 * vB.y) + exp(-max(low, 0.) * 160.) * (.25 + .9 * vB.y);
+  K = max(.020, 1.7 / vA.z);
+  vec3 rd = normalize(vec3(vP.x * .11, -vP.y * .11, -1.)), ro = vec3(vP.x, -vP.y, 0.) + rd / rd.z * 3.;
+  mat2 A = turn(vA.w), B = turn(vB.x);
+  // into the bell's own space: swung around the knot sideways, tipped towards you
+  ro.xy = A * (ro.xy - ${(KNOT - MID).toFixed(2)} * vec2(sin(vA.w), cos(vA.w))); rd.xy = A * rd.xy; ro.yz = B * ro.yz; rd.yz = B * rd.yz; ro.y += ${KNOT.toFixed(2)};
+  float t = 1.9, d = 1., low = 9.; int i = 0;
+  for (; i < 70; i++) { d = map(ro + rd * t); low = min(low, d); if (d < .0012 || t > 4.3) break; t += d * .9; }
+  float px = 1.1 / vA.z, dim = 1. - .55 * vB.w;
+  // a rim of light around it, brighter while it rings
+  float halo = exp(-max(low, 0.) * 34.) * (.05 + .55 * vB.y) + exp(-max(low, 0.) * 160.) * (.12 + .9 * vB.y);
   vec3 c = uTint * halo; float a = 0.;
   if (d < .004) {
-    vec3 p = ro + rd * t; vec2 e = vec2(.004, 0);
+    vec3 p = ro + rd * t; vec2 e = vec2(.003, 0);
     vec3 n = normalize(vec3(map(p + e.xyy) - map(p - e.xyy), map(p + e.yxy) - map(p - e.yxy), map(p + e.yyx) - map(p - e.yyx)));
-    // while it rings the metal shivers
-    n = normalize(n + vB.y * vec3(.05 * sin(p.y * 46. - uT * 70.), .06 * sin(p.y * 38. + atan(p.z, p.x) * 6. - uT * 90.), 0.));
-    float in_ = smoothstep(.0, -.35, dot(n.xz, p.xz) / max(length(p.xz), .02)) * step(p.y, .93);
-    vec3 r = reflect(rd, n); r.yz = r.yz * B; r.xy = r.xy * A;
-    float f = .62 + .38 * pow(1. - max(dot(-rd, n), 0.), 4.);
-    c = sky(r) * f * mix(vec3(1.), vec3(.9, 1., .88), .6);
-    c = mix(c, uTint * (.16 + .5 * smoothstep(.95, .0, p.y)) * (.55 + .7 * uLow + 1.2 * vB.y), in_ * .85);     // lit green from inside
-    c *= .55 + .45 * smoothstep(-.02, .10, abs(p.y - .29) + in_);
-    c += uTint * pow(1. - max(dot(-rd, n), 0.), 3.) * (.25 + .9 * vB.y);
+    if (tie(p) < metal(p)) {
+      vec3 q = p - vec3(0., ${KNOT.toFixed(2)}, 0.); float s = (q.y * 1.1 + q.x * .8 - q.z * .6) / K, v = fract(s * .32) * 2. - 1.;
+      float key = max(dot(n, normalize(vec3(-.55, .45, .70))), 0.), under = max(dot(n, normalize(vec3(.35, -.75, .35))), 0.);
+      c = (vec3(.80, .77, .70) * (.05 + .62 * key * key + .9 * uFlash) + uTint * under * (.30 + .5 * uLow + .6 * uKick + vB.y)) * mix(.2, 1., smoothstep(1., .7, abs(v))) * (.85 + .15 * sin(s * 14.));
+    } else {
+      // while it rings the metal shivers
+      n = normalize(n + vB.y * vec3(.05 * sin(p.y * 46. - uT * 70.), .06 * sin(p.y * 38. + atan(p.z, p.x) * 6. - uT * 90.), 0.));
+      float in_ = smoothstep(.0, -.35, dot(n.xz, p.xz) / max(length(p.xz), .02)) * step(p.y, .93);
+      vec3 r = reflect(rd, n); r.yz = r.yz * B; r.xy = r.xy * A;
+      float f = .62 + .38 * pow(1. - max(dot(-rd, n), 0.), 4.);
+      c = sky(r) * f;
+      c = mix(c, uTint * (.16 + .5 * smoothstep(.95, .0, p.y)) * (.55 + .7 * uLow + 1.2 * vB.y), in_ * .7);     // lit from inside
+      c *= .55 + .45 * smoothstep(-.02, .10, abs(p.y - .29) + in_);
+      c *= 1. - .6 * smoothstep(.05, .0, tie(p));                               // the cord's shadow on it
+      c += uTint * pow(1. - max(dot(-rd, n), 0.), 3.) * (.25 + .9 * vB.y);
+    }
     a = 1.;
   }
   a = max(a, smoothstep(px, 0., low));
-  c *= dim * (1. - .88 * texture(uQuiet, vU).r) * (.35 + .65 * uPower);
+  c *= dim * (1. - .92 * texture(uQuiet, vU).r) * (.35 + .65 * uPower);
   float m = max(max(c.r, c.g), c.b); c = pow(c * (m / (m + .012)) / (1. + m * .5), vec3(1. / 2.2));
-  o = vec4(c, a * .96);
+  o = vec4(c, a * .97);
 }`;
 
 /** Half of a bell cut open, from the crown down and back up inside. */
@@ -136,31 +185,147 @@ function cut(w: number, h: number) {
   return out;
 }
 
-/** place on screen (0..1 of the window, or of the main area for the big one), size, how fast it swings, how far away */
+/** How big (pixels per unit, of the window's height), where it would like to hang (0..1), how fast it swings, how far away, and how much of it has to be in the open. */
 const HUNG = [
-  { x: 0.5, y: 0.5, size: 0.6, w: 3.1, far: 0 },
-  { x: 0.055, y: 0.52, size: 0.27, w: 4.6, far: 0.15 },
-  { x: 0.66, y: 0.7, size: 0.24, w: 4.9, far: 0.2 },
-  { x: 0.24, y: 0.17, size: 0.125, w: 6.6, far: 0.5 },
-  { x: 0.56, y: 0.13, size: 0.14, w: 6.2, far: 0.45 },
+  { size: 0.4, x: 0.37, y: 0.1, w: 3.1, far: 0, need: 0.3 },
+  { size: 0.13, x: 0.62, y: 0.14, w: 5, far: 0.05, need: 1 },
+  { size: 0.115, x: 0.2, y: 0.42, w: 5.4, far: 0.12, need: 1 },
+  { size: 0.088, x: 0.72, y: 0.44, w: 6.4, far: 0.25, need: 1 },
+  { size: 0.072, x: 0.08, y: 0.2, w: 7.2, far: 0.4, need: 1 },
 ];
+const LINKS = 11;
+/** The cords go on above the window. */
+const ABOVE = 260;
+
+/** A bell on its cord. The cord is a chain of points; the last one is the knot, and heavy. */
+class Hung {
+  x = 0; // where it's tied up above, and how far down it hangs
+  len = 0;
+  goal = { x: 0, len: 0 };
+  px = new Float32Array(LINKS + 1);
+  py = new Float32Array(LINKS + 1);
+  private ox = new Float32Array(LINKS + 1);
+  private oy = new Float32Array(LINKS + 1);
+  a = rnd(-0.05, 0.05);
+  v = 0;
+  c = 0;
+  private cv = 0;
+  tip = 0.2;
+  ring = 0;
+  way = 1;
+  private pull = 0;
+  constructor(readonly k: (typeof HUNG)[number]) {}
+
+  hang() {
+    this.x = this.goal.x;
+    this.len = this.goal.len;
+    for (let i = 0; i <= LINKS; i++) {
+      this.px[i] = this.ox[i] = this.x;
+      this.py[i] = this.oy[i] = -ABOVE + ((this.len + ABOVE) * i) / LINKS;
+    }
+  }
+
+  strike(s: number, unit: number) {
+    const { w, need } = this.k;
+    this.way = -this.way;
+    this.v += this.way * s * (need < 1 ? 0.95 : 2.8);
+    const most = Math.sqrt(Math.max(0, ((need < 1 ? 0.3 : 0.6) * w) ** 2 - (this.a * w) ** 2)); // it swings, it doesn't loop the loop
+    this.v = Math.max(-most, Math.min(most, this.v));
+    this.ring = Math.max(this.ring, Math.min(1, 0.35 + s * 0.75));
+    // the cord gets a jolt too, and it runs up and down it
+    for (let i = 1; i <= LINKS; i++) this.ox[i] += this.way * s * unit * (i === LINKS ? 0.004 : 0.012 * Math.sin(i * 1.9));
+  }
+
+  /** Something brushes past at x, y. */
+  brush(x: number, y: number, vx: number, vy: number, r: number, unit: number) {
+    for (let i = 1; i <= LINKS; i++) {
+      const d = Math.hypot(this.px[i] - x, this.py[i] - y);
+      if (d > r) continue;
+      const f = (1 - d / r) * (i === LINKS ? 0.0012 : 0.004);
+      this.ox[i] -= vx * f;
+      this.oy[i] -= vy * f * 0.3;
+    }
+    // or against the bell itself
+    const bx = this.px[LINKS] - Math.sin(this.a) * unit * 0.8;
+    const by = this.py[LINKS] + Math.cos(this.a) * unit * 0.8;
+    if (Math.abs(x - bx) < unit * 0.55 && Math.abs(y - by) < unit * 0.6 && Math.abs(vx) > 120) {
+      this.v -= Math.max(-1, Math.min(1, vx / 2600)) * 0.9;
+      this.ring = Math.max(this.ring, Math.min(0.8, Math.abs(vx) / 2400));
+    }
+  }
+
+  step(dt: number, t: number, i0: number) {
+    const { k, px, py, ox, oy, goal } = this;
+    if (!Number.isFinite(this.a + px[LINKS])) (this.a = this.v = this.c = this.cv = this.pull = 0), this.hang();
+    const move = 1 - Math.exp(-dt * 2.6);
+    this.x += Math.max(-900 * dt, Math.min(900 * dt, (goal.x - this.x) * move));
+    this.len += Math.max(-700 * dt, Math.min(700 * dt, (goal.len - this.len) * move));
+    const n = 3;
+    const h = dt / n;
+    const link = (this.len + ABOVE) / LINKS;
+    for (let s = 0; s < n; s++) {
+      const kx = px[LINKS] - ox[LINKS];
+      for (let i = 1; i <= LINKS; i++) {
+        const keep = Math.exp(-h * (i === LINKS ? 0.5 : 1.6));
+        const vx = (px[i] - ox[i]) * keep;
+        const vy = (py[i] - oy[i]) * keep;
+        ox[i] = px[i];
+        oy[i] = py[i];
+        px[i] += vx + 70 * Math.sin(t * 0.8 + i0 * 2.1 + i * 0.25) * h * h;
+        py[i] += vy + 2600 * h * h;
+      }
+      for (let it = 0; it < 14; it++) {
+        px[0] = this.x;
+        py[0] = -ABOVE;
+        for (let i = 0; i < LINKS; i++) {
+          const dx = px[i + 1] - px[i];
+          const dy = py[i + 1] - py[i];
+          const d = Math.hypot(dx, dy) || 1;
+          const wa = i === 0 ? 0 : 1;
+          const wb = i + 1 === LINKS ? 0.06 : 1;
+          const f = (d - link) / d / (wa + wb);
+          px[i] += dx * f * wa;
+          py[i] += dy * f * wa;
+          px[i + 1] -= dx * f * wb;
+          py[i + 1] -= dy * f * wb;
+        }
+      }
+      // the bell swings from the knot, and gets dragged along when that moves
+      const ax = (px[LINKS] - ox[LINKS] - kx) / (h * h);
+      this.pull += (Math.max(-6000, Math.min(6000, ax)) - this.pull) * 0.3;
+      this.v += (-k.w * k.w * Math.sin(this.a) + (this.pull * k.w * k.w) / 2600 - 0.6 * this.v) * h;
+      this.a += this.v * h;
+      this.cv += (-46 * (this.c + this.a * 1.5) - 2.2 * this.cv) * h;
+      this.c = Math.max(-0.42, Math.min(0.42, this.c + this.cv * h));
+    }
+    this.tip += (0.16 + 0.08 * Math.sin(t * 0.5 + i0) + 0.12 * this.ring - this.tip) * (1 - Math.exp(-dt * 5));
+    this.ring *= Math.exp(-dt / (k.need < 1 ? 0.75 : 0.5));
+  }
+}
 
 export class BellWorld implements World {
   private sky: Program;
   private bell: Program;
+  private cord: Program;
   private box: Quads;
+  private pieces: Quads;
   private shape: WebGLTexture;
-  private bells = HUNG.map(() => ({ a: rnd(-0.05, 0.05), v: 0, c: 0, cv: 0, tip: 0, ring: 0, way: 1 }));
+  private bells = HUNG.map((k) => new Hung(k));
   private waves: { x: number; y: number; r: number; s: number }[] = [];
   private bolt = [0.5, 0.2, 0];
   private flash = 0;
   private turn = 0;
   private lastBolt = -9;
+  private page = "";
+  private mouse = { x: 0, y: 0 };
+  private struck: number[] = [];
 
   constructor(private gl: GL) {
     this.sky = new Program(gl, SKY);
     this.bell = new Program(gl, BELL, BOX);
+    this.cord = new Program(gl, CORD, PIECE);
     this.box = new Quads(gl, 8);
+    this.pieces = new Quads(gl, 400);
     this.shape = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, this.shape);
     // half floats can be filtered everywhere, full ones can't
@@ -169,20 +334,48 @@ export class BellWorld implements World {
     for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
   }
 
-  private strike(i: number, s: number) {
-    const b = this.bells[i];
-    b.way = -b.way;
-    b.v += b.way * s * (i ? 2.6 : 1.5);
-    b.ring = Math.max(b.ring, Math.min(1, 0.35 + s * 0.75));
+  private unit = (i: number, c: Scene) => HUNG[i].size * c.h * (i ? 1 : Math.min(1, (c.main.w || c.w) / c.h));
+
+  /** Finds every bell a place where it and its cord can be seen. */
+  private place(c: Scene) {
+    const list = blocks(c);
+    const taken: Block[] = [];
+    HUNG.forEach((k, i) => {
+      const u = this.unit(i, c);
+      const big = k.need < 1;
+      const wide = u * (big ? 1.24 : 1.5);
+      const tall = u * 1.42;
+      let best = 1e9;
+      const goal = this.bells[i].goal;
+      for (let a = 0; a <= 40; a++) {
+        for (let b = 0; b <= 24; b++) {
+          const x = c.w * (0.02 + (0.96 * a) / 40);
+          const y = c.h * (0.055 + (0.6 * b) / 24);
+          if (x < wide * 0.4 || x > c.w - wide * 0.4 || y + tall * k.need > c.h - 20) continue;
+          const w = big ? wide * 0.62 : wide;
+          const cost =
+            hidden(x - w / 2, y - u * 0.1, w, tall * k.need, list) * 1.6 + hidden(x - 4, 0, 8, y, list) * 0.9 + (big ? hidden(x - wide / 2, y + tall * k.need, wide, tall * (1 - k.need), list) * 1.2 : 0) +
+            hidden(x - wide / 2, y - u * 0.1, wide, tall, taken) * 3 + hidden(x - 4, 0, 8, y, taken) * 1.5 +
+            Math.abs(x / c.w - k.x) * 0.5 + Math.abs(y / c.h - k.y) * 0.7;
+          if (cost < best) (best = cost), (goal.x = x), (goal.len = y);
+        }
+      }
+      // no room for it on this page: it's pulled up out of sight
+      if (!big && best > 0.75) goal.len = -u * 1.6;
+      else taken.push({ x: goal.x - wide / 2, y: goal.len - u * 0.1, w: wide, h: tall, k: 1 }, { x: goal.x - 6, y: 0, w: 12, h: goal.len, k: 0.8 });
+    });
+  }
+
+  private strike(i: number, s: number, c: Scene) {
+    this.bells[i].strike(s, this.unit(i, c));
     this.struck.push(i);
   }
-  private struck: number[] = [];
 
   hit(what: Hit, s: number, c: Scene) {
-    if (what === "kick") this.strike(0, s);
-    if (what === "clap") this.strike(1 + (this.turn++ % 2), s);
-    if (what === "hat" && s > 0.35) this.strike(3 + (this.turn++ % 2), s * 0.8);
-    if (what === "drop") for (const i of [0, 1, 2, 3, 4]) this.strike(i, 1.6);
+    if (what === "kick") this.strike(0, s, c);
+    if (what === "clap") this.strike(1 + (this.turn++ % 2), s, c);
+    if (what === "hat" && s > 0.35) this.strike(3 + (this.turn++ % (HUNG.length - 3)), s * 0.8, c);
+    if (what === "drop") HUNG.forEach((_, i) => this.strike(i, 1.6, c));
     if ((what === "drop" || (what === "clap" && s > 0.7)) && c.t - this.lastBolt > 0.4) {
       this.lastBolt = c.t;
       this.flash = what === "drop" ? 1 : 0.4 * s;
@@ -191,50 +384,74 @@ export class BellWorld implements World {
   }
 
   frame(c: Scene, u: Record<string, Value>) {
-    const { gl } = this;
-    const { dt, main, w, h } = c;
-    const ropes: number[] = [];
+    const { gl, bells, mouse } = this;
+    const { dt, h } = c;
+    const page = pageKey(c);
+    if (page !== this.page) {
+      this.place(c);
+      if (!this.page) for (const b of bells) b.hang();
+      this.page = page;
+    }
     this.flash *= Math.exp(-dt / 0.13);
     this.bolt[2] *= Math.exp(-dt / 0.11);
 
-    const at = HUNG.map((k, i) => {
-      const b = this.bells[i];
-      // a pendulum, with the clapper swinging a little behind
-      for (let n = 0; n < 3; n++) {
-        b.v += (-k.w * k.w * Math.sin(b.a) - 0.55 * b.v + 0.12 * Math.sin(c.t * 0.7 + i * 2)) * (dt / 3);
-        b.a += b.v * (dt / 3);
-        b.cv += (-46 * (b.c + b.a * 1.5) - 2.2 * b.cv) * (dt / 3);
-        b.c = Math.max(-0.42, Math.min(0.42, b.c + b.cv * (dt / 3)));
-      }
-      b.tip += (0.2 + 0.1 * Math.sin(c.t * 0.5 + i) + 0.12 * b.ring - b.tip) * (1 - Math.exp(-dt * 5));
-      b.ring *= Math.exp(-dt / (i ? 0.5 : 0.75));
-      const size = k.size * h * (i ? 1 : Math.min(1, main.w / h));
-      const x0 = i ? k.x * w : main.x + main.w * k.x;
-      const y0 = i ? k.y * h : main.y + main.h * k.y;
-      const rope = y0 + size * 0.4 + h * 0.3;
-      const x = x0 - Math.sin(b.a) * rope * 0.5;
-      const y = y0 - (1 - Math.cos(b.a)) * rope * 0.5;
-      const top = 0.55 * size;
-      ropes.push(x0 / h, -0.05, (x + Math.sin(b.a) * top) / h, (y - Math.cos(b.a) * top) / h);
-      if (this.struck.includes(i)) this.waves.unshift({ x: x / h, y: (y + size * 0.45) / h, r: size / h * 0.3, s: (i ? 0.45 : 0.9) * b.ring });
-      return { x, y, size, i };
-    });
+    // the cursor pushes the cords aside as it goes past
+    const vx = (c.mouse.x - mouse.x) / Math.max(dt, 0.004);
+    const vy = (c.mouse.y - mouse.y) / Math.max(dt, 0.004);
+    Object.assign(mouse, c.mouse);
+    const pushed = Math.abs(vx) + Math.abs(vy) > 30 && Math.abs(vx) < 9000;
+
+    const order = bells.map((_, i) => i).sort((a, b) => HUNG[b].far - HUNG[a].far);
+    for (const i of order) {
+      const b = bells[i];
+      const unit = this.unit(i, c);
+      if (pushed) b.brush(c.mouse.x, c.mouse.y, vx, vy, 34, unit);
+      b.step(dt, c.t, i);
+      const x = b.px[LINKS];
+      const y = b.py[LINKS];
+      if (this.struck.includes(i)) this.waves.unshift({ x: (x - Math.sin(b.a) * unit * 1.2) / h, y: (y + Math.cos(b.a) * unit * 1.2) / h, r: (unit / h) * 0.45, s: (i ? 0.45 : 0.9) * b.ring });
+    }
     this.struck = [];
     this.waves = this.waves.slice(0, 8).filter((v) => ((v.r += dt * 0.95), (v.s *= Math.exp(-dt / 0.42)), v.s > 0.004));
     const waves = this.waves.flatMap((v) => [v.x, v.y, v.r, v.s]);
     while (waves.length < 32) waves.push(0);
 
-    this.sky.use({ ...u, uWave: waves, uRope: ropes, uBolt: this.bolt, uFlash: this.flash });
+    this.sky.use({ ...u, uWave: waves, uBolt: this.bolt, uFlash: this.flash });
     fullscreen(gl);
 
-    for (const { x, y, size, i } of at.sort((a, b) => HUNG[b.i].far - HUNG[a.i].far)) {
-      const b = this.bells[i];
-      this.box.add(x, y, size, b.a, b.tip, b.ring, b.c, HUNG[i].far);
-    }
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    this.bell.use({ ...u, uShape: { tex: this.shape }, uFlash: this.flash });
-    this.box.draw();
+    for (const i of order) {
+      const b = bells[i];
+      const unit = this.unit(i, c);
+      this.rope(b, Math.max(1.7, 0.02 * unit), b.ring * 0.5, HUNG[i].far);
+      this.cord.use({ ...u, uFlash: this.flash });
+      this.pieces.draw();
+      this.box.add(b.px[LINKS] - Math.sin(b.a) * unit * (KNOT - MID), b.py[LINKS] + Math.cos(b.a) * unit * (KNOT - MID), unit, b.a, b.tip, b.ring, b.c, HUNG[i].far);
+      this.bell.use({ ...u, uShape: { tex: this.shape }, uFlash: this.flash });
+      this.box.draw();
+    }
     gl.disable(gl.BLEND);
+  }
+
+  /** The cord as a smooth line through its points. */
+  private rope(b: Hung, thick: number, light: number, far: number) {
+    const { px, py } = b;
+    const at = (p: Float32Array, i: number) => p[Math.max(0, Math.min(LINKS, i))];
+    let x0 = px[0];
+    let y0 = py[0];
+    let s = 0;
+    for (let i = 0; i < LINKS; i++) {
+      for (let j = 1; j <= 4; j++) {
+        const t = j / 4;
+        const f = (p: Float32Array) => 0.5 * (2 * at(p, i) + (at(p, i + 1) - at(p, i - 1)) * t + (2 * at(p, i - 1) - 5 * at(p, i) + 4 * at(p, i + 1) - at(p, i + 2)) * t * t + (3 * at(p, i) - at(p, i - 1) - 3 * at(p, i + 1) + at(p, i + 2)) * t ** 3);
+        const x = f(px);
+        const y = f(py);
+        this.pieces.add(x0, y0, x, y, thick, s, light, far);
+        s += Math.hypot(x - x0, y - y0);
+        x0 = x;
+        y0 = y;
+      }
+    }
   }
 }

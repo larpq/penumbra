@@ -124,14 +124,14 @@ export class Quads {
     q[o + 4] = e; q[o + 5] = f; q[o + 6] = g; q[o + 7] = h;
   }
 
-  /** Draws what was added and starts over. */
-  draw(keep = false) {
+  /** Draws what was added and starts over. Shapes that bend need more than four corners. */
+  draw(keep = false, corners = 4) {
     if (!this.n) return;
     const gl = this.gl;
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.data, 0, this.n * 8);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.n);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, corners, this.n);
     gl.bindVertexArray(null);
     if (!keep) this.n = 0;
   }

@@ -1,5 +1,5 @@
 import type { Hit } from "./beat";
-import { rnd } from "./scene";
+import { rnd, type Rect, type Scene } from "./scene";
 
 /** A value that gets knocked and swings back. `hz`: how fast, `give`: 1 = no swinging. */
 class Spring {
@@ -36,6 +36,8 @@ export class Rig {
   private copy = 0; // seconds left of the negative
   private rest_ = 0; // until the next one may come
   private parts: { art: HTMLElement | null; dock: HTMLElement | null; heads: HTMLElement[] } = { art: null, dock: null, heads: [] };
+  /** where the cover and the dock are when nothing pushes them, so what lies on them can go along */
+  private homes: { r: Rect; y: number; x: number; w: number; h: number }[] = [];
   private resting = true;
   private filter: { shift: SVGElement[]; slice: SVGElement; map: SVGElement };
 
@@ -53,8 +55,8 @@ export class Rig {
   }
 
   /** The page changed: look up the parts that swing on their own. */
-  find() {
-    this.rest();
+  find(c: Scene) {
+    this.homes = [c.art, c.dock].map((r) => (r ? { r, x: r.x, y: r.y, w: r.w, h: r.h } : null!));
     this.parts = {
       art: this.el.querySelector(".stage-art"),
       dock: this.el.querySelector(".dock-anchor"),
@@ -107,6 +109,9 @@ export class Rig {
       parts.dock.style.translate = `0 ${n(s.dockY.x)}px`;
       parts.dock.style.rotate = `${n(s.dockR.x, 3)}deg`;
     }
+    const [art, dock] = this.homes;
+    if (art) Object.assign(art.r, { x: art.x - (art.w * s.artZ.x) / 2, y: art.y + s.artY.x - (art.h * s.artZ.x) / 2, w: art.w * (1 + s.artZ.x), h: art.h * (1 + s.artZ.x) });
+    if (dock) dock.r.y = dock.y + s.dockY.x;
     parts.heads.forEach((h, i) => (h.style.translate = `${n(s.headX.x * (1 - i * 0.18))}px ${n(s.headY.x * (1 - i * 0.18))}px`));
 
     const app = this.el.firstElementChild as HTMLElement;
@@ -131,5 +136,6 @@ export class Rig {
     this.el.style.transform = "";
     (this.el.firstElementChild as HTMLElement).style.filter = "";
     for (const e of [art, dock, ...heads]) if (e) e.style.translate = e.style.rotate = e.style.scale = "";
+    for (const h of this.homes) if (h) Object.assign(h.r, { x: h.x, y: h.y, w: h.w, h: h.h });
   }
 }

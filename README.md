@@ -72,10 +72,13 @@ notes
 
 settings → visuals, or press `v`. they're off until you pick a look:
 
-- **hexxed:** a carved seal and an eye behind the app, claw marks, cracks and running blood on it
+- **hexxed:** an upside down star in a carved seal, with an eye behind it, and claw marks, cracks and running blood on the app
 - **blood:** a room of crumpled foil with lasers, and everything bleeds
-- **bells:** chrome bells in a green storm, and liquid chrome instead of blood
-- **film:** night lights, light leaks and grain, sharp only around the cursor
+- **bells:** chrome bells hanging on cords in a green storm, and liquid chrome instead of blood. push them with the cursor
+- **beast:** the app sits in something's fur. its eyes open on the beat and follow your cursor
+
+every look comes in its own colour. it can also take the colour of the cover, so it changes with every song, or
+any colour you pick, from white to black ink.
 
 you can set how strong it gets, whether hits knock the whole app around, and whether the biggest ones flash.
 **live liquid** simulates thousands of drops that pour over the app and slosh around. it's super heavy, so it

@@ -4,7 +4,7 @@ import { clamp, rnd, type Scene } from "../scene";
 import { REACH, seal } from "../sigil";
 import { COMMON, type World } from "./common";
 
-/** hexxed: a seal that burns the song's name in runes, and the eye that opens in it. */
+/** hexxed: a star on its head in a seal that burns the song's name in runes, and the eye that opens in it. */
 
 const SEAL = `${COMMON}
 uniform sampler2D uRing, uStar, uRing0, uStar0; uniform float uTurn[2], uTurn0[2], uReveal, uOld, uOpen, uPupil;
@@ -35,8 +35,8 @@ vec4 eye(vec2 q, float n) {
     vec2 d = q - uEye * vec2(.30, .13) * uOpen; float r = length(d) / .30, t = atan(d.y, d.x);
     float fib = noise(vec2(t * 11., r * 2.2)) * .6 + noise(vec2(t * 29. + 3., r * 5.)) * .4;
     float vein = pow(1. - abs(2. * noise(q * 5.5 + n * 1.3) - 1.), 14.) + .5 * pow(1. - abs(2. * noise(q * 12. + n * 2.) - 1.), 18.);
-    vec3 white = vec3(.030, .0015, .002) + vec3(.34, .006, .008) * vein * smoothstep(.9, 2.4, r);
-    vec3 iris = uTint * (.10 + 1.25 * pow(fib, 1.7)) * (.45 + .9 * uLow + 1.2 * uKick) * mix(1.5, .35, smoothstep(.2, 1., r)) + vec3(1., .55, .2) * .30 * exp(-abs(r - .33) * 9.) * fib;
+    vec3 white = uTint * (.035 + .40 * vein * smoothstep(.9, 2.4, r));
+    vec3 iris = uTint * (.10 + 1.25 * pow(fib, 1.7)) * (.45 + .9 * uLow + 1.2 * uKick) * mix(1.5, .35, smoothstep(.2, 1., r)) + mix(uHot, vec3(1.), .4) * .30 * exp(-abs(r - .33) * 9.) * fib;
     c = mix(white, iris, smoothstep(1.02, .97, r)) * (1. - .85 * exp(-abs(r - 1.) * 16.));
     float slit = length(d / vec2(uPupil * (1. - .55 * pow(abs(d.y) / .25, 2.)), .25));
     c *= smoothstep(.86, 1.12, slit);
@@ -67,8 +67,8 @@ void main() {
   c += deep * thick * exp(-abs(r - .88) * 4.2) * (.02 + .11 * uLow + .13 * uKick + .2 * uDrop);
   c += uAlbum * thick * .035 * smoothstep(.6, 1.7, r);
   c += mix(deep, uTint, .35) * b.y * b.y * (.10 + .42 * hot) * (.35 + s.r) * vis;
-  c += mix(uTint, vec3(1., .16, .03), .25 + .35 * uKick) * b.x * ember * hot * .85 * vis;
-  c += vec3(1., .72, .42) * b.z * 5.;
+  c += mix(uTint, uHot, .25 + .35 * uKick) * b.x * ember * hot * .85 * vis;
+  c += mix(uHot, vec3(1.), .6) * b.z * 5.;
   c += deep * wave * .22;
   if (uOpen > .01) { vec4 e = eye(vec2(q.x, -q.y) / .92, s.w * 6.); c = mix(c, e.rgb, e.a * smoothstep(0., .15, uOpen)); }
   o = done(c, u);
@@ -77,7 +77,9 @@ void main() {
 
 export class SealWorld implements World {
   private main: Program;
-  private pages: { ring: WebGLTexture; star: WebGLTexture; turn: [number, number]; v: [number, number] }[] = [];
+  private pages: { ring: WebGLTexture; star: WebGLTexture; turn: number; v: number }[] = [];
+  /** how far the star is knocked askew */
+  private tilt = { x: 0, v: 0 };
   private born = -99;
   private dropAt = -99;
   private open = 0;
@@ -103,16 +105,17 @@ export class SealWorld implements World {
       return tex;
     };
     const s = seal(text, seed, gl.canvas.height > 1100 ? 1536 : 1024);
-    this.pages.unshift({ ring: up(s.ring), star: up(s.star), turn: [0, 0], v: [0, 0] });
+    this.pages.unshift({ ring: up(s.ring), star: up(s.star), turn: 0, v: 0 });
     for (const p of this.pages.splice(2)) (gl.deleteTexture(p.ring), gl.deleteTexture(p.star));
     this.born = t;
   }
 
   hit(what: Hit, s: number, c: Scene) {
     const p = this.pages[0];
-    if (what === "kick" && p) (p.v[0] += 0.9 * s, p.v[1] -= 0.5 * s);
-    if (what === "clap" && p) p.v[1] += 0.55 * s;
+    if (what === "kick" && p) p.v += 0.9 * s;
+    if (what === "kick" || what === "clap") this.tilt.v += (rnd() < 0.5 ? -1 : 1) * s * c.power * (what === "clap" ? 1.6 : 0.8);
     if (what === "drop") {
+      this.tilt.v += (rnd() < 0.5 ? -4 : 4) * c.power;
       this.dropAt = c.t;
       this.lid = 1;
     }
@@ -125,10 +128,14 @@ export class SealWorld implements World {
 
     // the rings turn slowly and get knocked on by the beat
     for (const p of this.pages) {
-      for (const i of [0, 1]) {
-        p.turn[i] += (p.v[i] + (i ? -0.035 : 0.05)) * dt;
-        p.v[i] *= Math.exp(-dt * 5.5);
-      }
+      p.turn += (p.v + 0.05) * dt;
+      p.v *= Math.exp(-dt * 5.5);
+    }
+    // the star swings back to standing exactly on its head
+    const { tilt } = this;
+    for (let i = 0; i < 4; i++) {
+      tilt.v += (-900 * tilt.x - 11 * tilt.v) * (dt / 4);
+      tilt.x += tilt.v * (dt / 4);
     }
 
     // the eye opens on a drop, stays while the song is full, and watches the cursor
@@ -143,7 +150,7 @@ export class SealWorld implements World {
     const age = t - this.born;
     this.main.use({
       ...u, uRing: { tex: a.ring }, uStar: { tex: a.star }, uRing0: { tex: b.ring }, uStar0: { tex: b.star },
-      uTurn: a.turn, uTurn0: b.turn, uReveal: 1.06 * (1 - (1 - clamp(age / 2.4)) ** 2.2), uOld: b === a ? 0 : clamp(1 - age / 1.3),
+      uTurn: [a.turn, tilt.x], uTurn0: [b.turn, tilt.x], uReveal: 1.06 * (1 - (1 - clamp(age / 2.4)) ** 2.2), uOld: b === a ? 0 : clamp(1 - age / 1.3),
       uDrop: Math.exp(-(t - this.dropAt) / 0.5), uOpen: this.open, uPupil: this.pupil,
     });
     fullscreen(gl);

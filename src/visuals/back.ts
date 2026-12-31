@@ -3,14 +3,14 @@ import { beat, type Hit } from "./beat";
 import type { WorldId } from "./looks";
 import { clamp, rnd, type Scene } from "./scene";
 import type { MakeWorld, World } from "./worlds/common";
+import { BeastWorld } from "./worlds/beast";
 import { BellWorld } from "./worlds/bells";
-import { FilmWorld } from "./worlds/film";
 import { FoilWorld } from "./worlds/foil";
 import { SealWorld } from "./worlds/seal";
 
 /** What's behind the app: smoke, a world of the look's own, and embers. */
 
-const WORLDS: Record<WorldId, MakeWorld> = { seal: SealWorld, foil: FoilWorld, bells: BellWorld, film: FilmWorld };
+const WORLDS: Record<WorldId, MakeWorld> = { seal: SealWorld, foil: FoilWorld, bells: BellWorld, beast: BeastWorld };
 
 const SMOKE = `
 uniform vec2 uRes; uniform float uT, uLow; out vec4 o;
@@ -26,8 +26,8 @@ const EMBER = `
 layout(location=0) in vec4 a; layout(location=1) in vec4 b; uniform vec2 uSize; out vec2 vC; flat out vec4 vB;
 void main() { vC = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.; vB = b; gl_Position = vec4(((a.xy + vC * a.z) / uSize * 2. - 1.) * vec2(1, -1), 0, 1); }`;
 const EMBER_F = `
-in vec2 vC; flat in vec4 vB; uniform vec3 uTint; out vec4 o;
-void main() { float r = length(vC), k = smoothstep(1., vB.y, r) * vB.x; vec3 c = mix(uTint, vec3(1., .6, .3), vB.z) * k; o = vec4(pow(c, vec3(1. / 2.2)) * step(r, 1.), 0); }`;
+in vec2 vC; flat in vec4 vB; uniform vec3 uTint, uHot; out vec4 o;
+void main() { float r = length(vC), k = smoothstep(1., vB.y, r) * vB.x; vec3 c = mix(uTint, mix(uHot, vec3(1.), .5), vB.z) * k; o = vec4(pow(c, vec3(1. / 2.2)) * step(r, 1.), 0); }`;
 
 /** Soft patches behind writing. */
 const SOFT = `
@@ -53,8 +53,10 @@ export class Back {
   private size: [number, number] = [1, 1];
   private px = 1;
   private look: [number, number] = [0, 0];
+  private low = 0;
   private dropAt = -99;
   private world: World | null = null;
+  private worlds: Partial<Record<WorldId, World>> = {};
   private kind: WorldId | "" = "";
   private song: [string, string] = ["penumbra", ""];
 
@@ -98,7 +100,8 @@ export class Back {
     const { gl, px } = this;
     const { dt, t, main } = c;
     if (this.kind !== c.look.world) {
-      this.world = new WORLDS[(this.kind = c.look.world)](gl);
+      this.kind = c.look.world;
+      this.world = this.worlds[this.kind] ??= new WORLDS[this.kind](gl); // switching back and forth doesn't build them again
       this.world.name?.(...this.song, t);
     }
 
@@ -107,9 +110,12 @@ export class Back {
     const to = [clamp((c.mouse.x - cx) / (main.w * 0.6), -1, 1), clamp(-(c.mouse.y - cy) / (main.h * 0.6), -1, 1)];
     for (const i of [0, 1]) this.look[i] += (to[i] - this.look[i]) * (1 - Math.exp(-dt * 9));
 
+    // light follows the bass more slowly than things move with it, so quick notes don't flicker
+    this.low += (beat.low - this.low) * (1 - Math.exp(-dt / (beat.low > this.low ? 0.03 : 0.24)));
+
     gl.disable(gl.BLEND);
     drawTo(gl, this.fog);
-    this.smoke.use({ uRes: [this.fog!.w, this.fog!.h], uT: t % 3600, uLow: beat.low });
+    this.smoke.use({ uRes: [this.fog!.w, this.fog!.h], uT: t % 3600, uLow: this.low });
     fullscreen(gl);
 
     // it gets quieter behind writing
@@ -130,7 +136,7 @@ export class Back {
     this.world!.frame(c, {
       uSmoke: this.fog!, uQuiet: this.hush!, uRes: [this.canvas.width, this.canvas.height], uSize: this.size, uPx: px,
       uC: [cx, cy], uR: Math.min(main.w * 0.46, main.h * 0.52) * (1 + 0.03 * beat.kick), uEye: this.look,
-      uTint: c.look.light, uAlbum: c.album, uT: t % 3600, uLow: beat.low, uMid: beat.mid, uHigh: beat.high, uKick: beat.glow, uHit: beat.kick, uClap: beat.clap,
+      uTint: c.look.light, uHot: c.look.hot, uAlbum: c.album, uT: t % 3600, uLow: this.low, uMid: beat.mid, uHigh: beat.high, uKick: beat.glow, uHit: beat.kick, uClap: beat.clap,
       uDrop: Math.exp(-(t - this.dropAt) / 0.5), uEnergy: beat.energy, uPower: c.power,
     });
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -147,7 +153,7 @@ export class Back {
     }
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE);
-    this.ember.use({ uSize: this.size, uTint: c.look.light });
+    this.ember.use({ uSize: this.size, uTint: c.look.light, uHot: c.look.hot });
     this.dots.draw();
   }
 

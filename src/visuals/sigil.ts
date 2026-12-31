@@ -1,9 +1,9 @@
 /**
- * Every song gets its own seal. The star, the rings and the marks come from the
- * song's name, and the name itself is written around the edge in runes nobody
- * can read. Drawn once per song into two small pictures (rings and star, so
- * they can turn on their own). Red is the line, green is when the pen gets
- * there, which lets the shader burn it in stroke by stroke.
+ * Every song gets its own seal around a star on its head. The marks come from
+ * the song's name, and the name itself is written around the edge in runes
+ * nobody can read. Drawn once per song into two small pictures (the rings turn,
+ * the star stands still). Red is the line, green is when the pen gets there,
+ * which lets the shader burn it in stroke by stroke.
  */
 
 const TAU = Math.PI * 2;
@@ -82,12 +82,10 @@ class Pen {
 /** The pictures reach this far from the middle, in outer rings. */
 export const REACH = 1.2;
 
-const STARS: [number, number][] = [[5, 2], [5, 2], [5, 2], [7, 3], [7, 2], [8, 3], [9, 4]];
-
 export function seal(name: string, seed = name, size = 1024) {
   const r = dice(seed);
-  const [n, step] = STARS[Math.floor(r() * STARS.length)];
-  const up = r() < 0.6 ? 1 : -1; // half of the pentagrams stand on their head
+  const from = Math.floor(r() * 5); // the point the pen starts at, and which way round it goes
+  const way = r() < 0.6 ? 1 : -1;
   const ring = new Pen(size, dice(seed + " ring"));
   const star = new Pen(size, dice(seed + " star"));
 
@@ -120,13 +118,15 @@ export function seal(name: string, seed = name, size = 1024) {
     ring.line([[1.012 * Math.cos(a), 1.012 * Math.sin(a)], [(1.012 + l) * Math.cos(a + 0.012), (1.012 + l) * Math.sin(a + 0.012)]], 0.007, 0.3 + (0.3 * i) / thorns, 0.34 + (0.3 * i) / thorns);
   }
 
-  // the star, drawn in one go like it should be
-  const a0 = (-Math.PI / 2) * up;
+  // the star on its head, drawn in one go like it should be
+  const a0 = Math.PI / 2;
   const R = 0.8;
-  const lines = starLines(n, step, R, a0);
-  lines.forEach((q, i) => star.line(q, 0.0125, 0.3 + (0.5 * i) / lines.length, 0.3 + (0.5 * (i + 1)) / lines.length));
-  if (r() < 0.6) lines.forEach((q) => star.line(q.map(([x, y]): P => [x * 0.945, y * 0.945]), 0.0045, 0.45, 0.85));
-  const hole = R * Math.cos((Math.PI * step) / n); // the ring that just fits inside
+  const n = 5;
+  const lines = starLines(n, 2, R, a0 + (TAU * from) / n).map((q) => q.map(([x, y]): P => [x * way, y]));
+  lines.forEach((q, i) => star.line(q, 0.026, 0.3 + (0.5 * i) / n, 0.3 + (0.5 * (i + 1)) / n));
+  lines.forEach((q) => star.line(q.map(([x, y]): P => [x * 0.9, y * 0.9]), 0.0045, 0.45, 0.85));
+  r();
+  const hole = R * Math.cos((Math.PI * 2) / n); // the ring that just fits inside
   star.arc(0, 0, hole, 0.007, 0.5, 0.8);
 
   // a small mark at every point
@@ -156,7 +156,7 @@ export function seal(name: string, seed = name, size = 1024) {
     const u = [(-(q[1] - p[1]) / l) * 0.045, ((q[0] - p[0]) / l) * 0.045];
     star.line([[q[0] - u[0], q[1] - u[1]], [q[0] + u[0], q[1] + u[1]]], 0.011, 0.97, 1);
   }
-  return { ring: ring.canvas, star: star.canvas, points: n };
+  return { ring: ring.canvas, star: star.canvas };
 }
 
 function starLines(n: number, step: number, r: number, a0: number): P[][] {

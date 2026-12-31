@@ -630,27 +630,25 @@ code { font: 12px ui-monospace, "Cascadia Mono", monospace; user-select: text; }
 .rig { z-index: 1; }
 .fx-over { z-index: 60; }
 .fx-under canvas, .fx-over canvas { display: block; width: 100%; height: 100%; animation: fade .6s; }
-/* These looks bring their own backdrop; the cover's colours only shimmer through. */
-:is([data-look="hexxed"], [data-look="blood"], [data-look="bells"]) .ambient { opacity: .4; }
-[data-look="film"] .ambient { opacity: .25; }
+/* The looks bring their own backdrop; the cover's colours only shimmer through. */
+[data-look]:not([data-look="off"]) .ambient { opacity: .4; }
 
 /* Writing keeps a dark edge, whatever happens behind it. */
-:is([data-look="hexxed"], [data-look="blood"], [data-look="bells"]) .app { text-shadow: 0 0 9px rgba(0, 0, 0, .8), 0 1px 2px rgba(0, 0, 0, .65); }
-:is([data-look="hexxed"], [data-look="blood"], [data-look="bells"]) :is(h1, .btn.primary, .play) { text-shadow: none; }
+[data-look]:not([data-look="off"]) .app { text-shadow: 0 0 9px rgba(0, 0, 0, .8), 0 1px 2px rgba(0, 0, 0, .65); }
+[data-look]:not([data-look="off"]) :is(h1, .btn.primary, .play) { text-shadow: none; }
 
-/* Big headings dress up with the look. */
+/* Big headings dress up with the look, in its colour (--look, colour.ts). */
 @font-face { font-family: "look hexxed"; src: url("./fonts/manufacturing-consent.woff2") format("woff2"); }
 @font-face { font-family: "look blood"; src: url("./fonts/anton.woff2") format("woff2"); }
 @font-face { font-family: "look bells"; src: url("./fonts/sedgwick-ave-display.woff2") format("woff2"); }
-:is([data-look="hexxed"], [data-look="blood"], [data-look="bells"]) .main h1 { line-height: 1.12; letter-spacing: 0; font-weight: 400; color: transparent; background-clip: text; padding: 0 .12em .08em 0; }
-[data-look="hexxed"] .main h1 { font-family: "look hexxed", serif; font-size: 40px; background-image: linear-gradient(180deg, #fff 30%, #ff5a4d 78%, #a30d0d); filter: drop-shadow(0 0 10px rgba(255, 30, 20, .45)); }
-[data-look="blood"] .main h1 { font-family: "look blood", sans-serif; font-size: 34px; text-transform: uppercase; background-image: linear-gradient(176deg, #7d0309 8%, #e01622 40%, #f4ece6 47%, #cfc4bd); filter: drop-shadow(0 2px 0 rgba(60, 0, 4, .9)) drop-shadow(0 6px 14px rgba(0, 0, 0, .6)); }
-[data-look="bells"] .main h1 { font-family: "look bells", cursive; font-size: 38px; background-image: linear-gradient(180deg, #fff 18%, #9aa79a 40%, #1c241b 50%, #e9ffe0 58%, #8bff5a 84%, #2c7a12); filter: drop-shadow(0 0 1px #7dff4a) drop-shadow(0 0 9px rgba(110, 255, 60, .45)); }
+@font-face { font-family: "look beast"; src: url("./fonts/rubik-beastly.woff2") format("woff2"); }
+[data-look]:not([data-look="off"]) .main h1 { line-height: 1.12; letter-spacing: 0; font-weight: 400; color: transparent; background-clip: text; padding: 0 .12em .08em 0; }
+[data-look="hexxed"] .main h1 { font-family: "look hexxed", serif; font-size: 40px; background-image: linear-gradient(180deg, #fff 30%, color-mix(in srgb, var(--look) 72%, #fff) 78%, color-mix(in srgb, var(--look) 66%, #000)); filter: drop-shadow(0 0 10px color-mix(in srgb, var(--look) 45%, transparent)); }
+[data-look="blood"] .main h1 { font-family: "look blood", sans-serif; font-size: 34px; text-transform: uppercase; background-image: linear-gradient(176deg, color-mix(in srgb, var(--look) 52%, #000) 8%, color-mix(in srgb, var(--look) 94%, #000) 40%, #f4ece6 47%, #cfc4bd); filter: drop-shadow(0 2px 0 color-mix(in srgb, var(--look) 24%, #000)) drop-shadow(0 6px 14px rgba(0, 0, 0, .6)); }
+[data-look="bells"] .main h1 { font-family: "look bells", cursive; font-size: 38px; background-image: linear-gradient(180deg, #fff 18%, color-mix(in srgb, var(--look) 8%, #a2a2a4) 40%, color-mix(in srgb, var(--look) 7%, #1c1c1e) 50%, color-mix(in srgb, var(--look) 14%, #fff) 58%, color-mix(in srgb, var(--look) 78%, #fff) 84%, color-mix(in srgb, var(--look) 52%, #000)); filter: drop-shadow(0 0 1px var(--look)) drop-shadow(0 0 9px color-mix(in srgb, var(--look) 45%, transparent)); }
+[data-look="beast"] .main h1 { font-family: "look beast", sans-serif; font-size: 34px; background-image: linear-gradient(180deg, color-mix(in srgb, var(--look) 18%, #fff) 22%, color-mix(in srgb, var(--look) 62%, #fff) 82%); filter: drop-shadow(0 1px 0 rgba(0, 0, 0, .7)) drop-shadow(0 4px 12px rgba(0, 0, 0, .8)); }
 [data-look] .main .hero h1.hero-title { font-size: 46px; }
-
-/* The film look grades the app and keeps only the part you point at sharp. */
-[data-look="film"] .app { filter: contrast(1.07) saturate(.86) sepia(.1); }
-.fx-focus { position: absolute; inset: 0; backdrop-filter: blur(1.7px); mask-image: radial-gradient(circle at var(--fx, 50%) var(--fy, 50%), transparent 48vmin, #000 105vmin); }
+[data-look="beast"] .main .hero h1.hero-title { font-size: 40px; }
 
 /* ---- Settings: visuals ---------------------------------------------------- */
 .looks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 6px; }
@@ -665,6 +663,11 @@ code { font: 12px ui-monospace, "Cascadia Mono", monospace; user-select: text; }
 .look-name { font-weight: 650; }
 .look-about { color: rgba(255, 255, 255, .62); font-size: 11px; line-height: 1.35; }
 .no-motion .look, .no-motion .look img { transition: none; }
+.pad-row { padding-top: 0; border-top: 0 !important; }
+.pad { position: relative; flex: 1; height: 116px; border-radius: 14px; cursor: crosshair; touch-action: none; outline: none; box-shadow: inset 0 0 0 1px var(--edge); }
+.pad:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.pad canvas { display: block; width: 100%; height: 100%; border-radius: inherit; }
+.pad-puck { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .45), 0 3px 10px rgba(0, 0, 0, .6); pointer-events: none; }
 .meter { width: 220px; display: grid; gap: 5px; --hit: 0; }
 .meter i { height: 5px; border-radius: 4px; background: var(--accent); transform-origin: left; transform: scaleX(0); opacity: calc(.45 + .55 * var(--hit)); }
 .toast .grow { flex: 1; }

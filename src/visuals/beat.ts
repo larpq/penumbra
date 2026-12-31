@@ -1,5 +1,4 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { settings } from "../settings";
 import { createStore } from "../store";
 
 /**
@@ -36,7 +35,7 @@ let lit = -1e9;
 const strike = (hit: Hit, s: number, now: number) => {
   beat[hit] = Math.max(beat[hit], s);
   if (hit !== "hat") {
-    const full = settings.get().flashes || now - lit > 360;
+    const full = now - lit > 400;
     if (full) lit = now;
     beat.glow = Math.max(beat.glow, s * (hit === "clap" ? 0.7 : 1) * (full ? 1 : 0.25));
   }

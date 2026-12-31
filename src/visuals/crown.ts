@@ -35,7 +35,7 @@ uniform sampler2D uShape, uFacing, uMask; uniform vec2 uRes; uniform vec3 uDeep,
 ${WET}
 vec2 cell(vec2 c, float i) { return (vec2(min(i, ${FRAMES - 1}.), vB.x) + clamp(c * .5 + .5, .006, .994)) / vec2(${FRAMES}., ${REACH.length}.); }
 void main() {
-  vec2 c = vec2(vC.x * vB.w, vC.y), m = texture(uMask, gl_FragCoord.xy / uRes).rg;
+  vec2 c = vec2(vC.x * vB.w, vC.y);
   float i = floor(vB.y), k = vB.y - i;
   vec2 u = cell(c, i), v = cell(c, i + 1.);
   // its shadow on the app, further away the more it has risen
@@ -54,7 +54,7 @@ void main() {
     a *= mix(b.a, 1., .35) * vB.z;
     o = vec4(b.rgb * a, a) + o * (1. - a);
   }
-  o *= (1. - m.r) * (1. - .3 * m.g);
+  vec3 m = texture(uMask, gl_FragCoord.xy / uRes).rgb; o *= (1. - max(m.r, m.b)) * (1. - .3 * m.g);
   o.rgb = pow(max(o.rgb, 0.), vec3(1. / 2.2)) * pow(max(o.a, 1e-4), .545);
 }`;
 
