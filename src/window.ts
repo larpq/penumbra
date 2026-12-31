@@ -1,7 +1,7 @@
 // Window-level settings: interface zoom, always on top, mini player and
 // global hotkeys (work while penumbra is minimized or in the background).
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
+import { getCurrentWindow, LogicalSize, PhysicalPosition } from "@tauri-apps/api/window";
 import { register, unregisterAll } from "@tauri-apps/plugin-global-shortcut";
 import { errText } from "./api";
 import { next, nudgeVolume, previous, togglePlay } from "./player";
@@ -10,7 +10,7 @@ import { createStore } from "./store";
 import { toast } from "./toast";
 
 export const mini = createStore<{ on: boolean }>({ on: false });
-let saved: { w: number; h: number } | null = null;
+let saved: { w: number; h: number; at: PhysicalPosition; max: boolean } | null = null; // the window to come back to
 const MAIN_MIN = new LogicalSize(860, 560);
 
 export async function toggleMini() {
@@ -18,17 +18,21 @@ export async function toggleMini() {
   const on = !mini.get().on;
   try {
     if (on) {
+      const max = await win.isMaximized();
+      if (max) await win.unmaximize();
       const f = await win.scaleFactor();
       const size = await win.innerSize();
-      saved = { w: size.width / f, h: size.height / f };
-      if (await win.isMaximized()) await win.unmaximize();
+      saved = { w: size.width / f, h: size.height / f, at: await win.outerPosition(), max };
       document.documentElement.classList.add("mini");
       await win.setMinSize(new LogicalSize(300, 440));
       await win.setSize(new LogicalSize(340, 640));
     } else {
       await win.setMinSize(MAIN_MIN);
+      // A mini player parked in a corner would grow off the screen otherwise.
+      if (saved) await win.setPosition(saved.at).catch(() => {});
       await win.setSize(new LogicalSize(saved?.w ?? 1180, saved?.h ?? 740));
       document.documentElement.classList.remove("mini");
+      if (saved?.max) await win.toggleMaximize();
     }
     mini.set({ on });
     applyOnTop();

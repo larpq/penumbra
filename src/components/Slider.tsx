@@ -20,6 +20,8 @@ export const Slider = forwardRef<SliderHandle, {
 }>(function Slider({ value, onInput, onCommit, className = "", label }, fwd) {
   const ref = useRef<HTMLDivElement>(null);
   const drag = useRef<number | null>(null);
+  // Measured once per drag: visuals shake the app, and the value shouldn't shake along.
+  const box = useRef<DOMRect | null>(null);
 
   const place = (v: number, to?: number, ms = 0) => {
     const el = ref.current;
@@ -35,7 +37,7 @@ export const Slider = forwardRef<SliderHandle, {
   useImperativeHandle(fwd, () => ({ place, dragging: () => drag.current !== null }));
 
   const at = (e: React.PointerEvent) => {
-    const r = ref.current!.getBoundingClientRect();
+    const r = (box.current ??= ref.current!.getBoundingClientRect());
     return clamp((e.clientX - r.left) / r.width);
   };
   const set = (v: number) => {
@@ -44,7 +46,7 @@ export const Slider = forwardRef<SliderHandle, {
     onInput?.(v);
   };
   const end = () => {
-    drag.current = null;
+    drag.current = box.current = null;
     ref.current?.classList.remove("drag");
   };
 

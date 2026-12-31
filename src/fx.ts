@@ -131,14 +131,19 @@ function lensOf(g: HTMLElement) {
 
 function moveLens(g: HTMLElement, item: HTMLElement) {
   const l = lensOf(g);
-  const gr = g.getBoundingClientRect();
-  const r = item.getBoundingClientRect();
+  // Where the item belongs, not where it is on screen: visuals may be shaking everything.
+  let x = 0;
+  let y = 0;
+  for (let e: HTMLElement | null = item; e && e !== g; e = e.offsetParent as HTMLElement | null) {
+    x += e.offsetLeft;
+    y += e.offsetTop;
+  }
   const first = !l.classList.contains("on");
   // Appear in place the first time, then flow from item to item.
   if (first) l.style.transition = "none";
-  l.style.transform = `translate(${r.left - gr.left + g.scrollLeft}px, ${r.top - gr.top + g.scrollTop}px)`;
-  l.style.width = `${r.width}px`;
-  l.style.height = `${r.height}px`;
+  l.style.transform = `translate(${x}px, ${y}px)`;
+  l.style.width = `${item.offsetWidth}px`;
+  l.style.height = `${item.offsetHeight}px`;
   l.style.borderRadius = getComputedStyle(item).borderRadius;
   if (first) {
     void l.offsetWidth;

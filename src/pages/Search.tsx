@@ -28,11 +28,13 @@ export function Search() {
 
   useEffect(() => {
     const query = q.trim();
+    const n = ++seq.current;
     if (!query) {
       setRes(null);
+      setErr(null);
+      setBusy(false);
       return;
     }
-    const n = ++seq.current;
     const t = setTimeout(async () => {
       setBusy(true);
       setErr(null);
@@ -55,7 +57,7 @@ export function Search() {
     if (!page?.next) return;
     try {
       const r = await api<Results>(page.next);
-      setRes((cur) => (cur ? { ...cur, [key]: { ...r[key]!, items: [...(cur[key]?.items ?? []), ...(r[key]?.items ?? [])] } } : cur));
+      setRes((cur) => (cur?.[key] === page ? { ...cur, [key]: { ...r[key]!, items: [...(cur[key]?.items ?? []), ...(r[key]?.items ?? [])] } } : cur));
     } catch (e) {
       setErr(errText(e));
     }

@@ -14,7 +14,11 @@ export function Queue() {
   useEffect(() => {
     let live = true;
     api<{ currently_playing: Track | null; queue: Track[] }>("/me/player/queue").then(
-      (r) => live && setData({ now: r?.currently_playing ?? null, queue: r?.queue ?? [] }),
+      (r) => {
+        if (!live) return;
+        setErr(null);
+        setData({ now: r?.currently_playing ?? null, queue: r?.queue ?? [] });
+      },
       (e) => live && setErr(errText(e)),
     );
     return () => {

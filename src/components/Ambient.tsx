@@ -54,6 +54,7 @@ export function Ambient() {
 function fadeAll(h: HTMLElement | null) {
   h?.querySelectorAll("canvas.on").forEach((c) => {
     c.classList.remove("on");
+    c.removeAttribute("data-src"); // the same cover may come back while this one still fades
     setTimeout(() => c.remove(), 1400);
   });
 }

@@ -33,7 +33,8 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
   const text = await res.text();
   let body: any = null;
   try {
-    body = text ? JSON.parse(text) : null;
+    // Spotify sometimes leaves a null in a list where a song or playlist should be.
+    body = text ? JSON.parse(text, (_, v) => (Array.isArray(v) ? v.filter((x) => x !== null) : v)) : null;
   } catch {
     /* some player endpoints answer 200 with an empty or non-JSON body */
   }

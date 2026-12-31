@@ -20,8 +20,9 @@ type Any = Playlist | { album: Album } | { track: Track } | Artist;
 export function Library() {
   const route = nav.use((s) => s.route);
   const [tab, setTab] = useState<LibTab>((route.page === "library" && route.tab) || "playlists");
-  const [items, setItems] = useState<Any[] | null>(null);
-  const [next, setNext] = useState<string | null>(null);
+  // What's loaded knows which tab it belongs to: a playlist can't be shown as an album.
+  const [list, setList] = useState<{ tab: LibTab; items: Any[]; next: string | null } | null>(null);
+  const { items, next } = list?.tab === tab ? list : { items: null, next: null };
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -30,14 +31,12 @@ export function Library() {
 
   useEffect(() => {
     let live = true;
-    setItems(null);
     setErr(null);
     cached<any>(FIRST[tab], 60_000).then(
       (r) => {
         if (!live) return;
         const p = unwrap(r);
-        setItems(p.items.filter(Boolean));
-        setNext(p.next);
+        setList({ tab, items: p?.items ?? [], next: p?.next ?? null });
       },
       (e) => live && setErr(errText(e)),
     );
@@ -51,8 +50,7 @@ export function Library() {
     setBusy(true);
     try {
       const p = unwrap(await api<any>(next));
-      setItems((cur) => [...(cur ?? []), ...p.items.filter(Boolean)]);
-      setNext(p.next);
+      setList((cur) => (cur?.next === next ? { ...cur, items: [...cur.items, ...p.items], next: p.next } : cur));
     } catch (e) {
       setErr(errText(e));
     } finally {

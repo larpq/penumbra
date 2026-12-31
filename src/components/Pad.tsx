@@ -7,7 +7,7 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 /** Every colour at once: hues from left to right, white at the top, black ink at the bottom. */
 export function Pad({ value, onChange }: { value: Ink; onChange: (v: Ink) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const drag = useRef(false);
+  const drag = useRef<DOMRect | null>(null); // measured once, so shaking visuals can't push the colour around
 
   // painted with the very lights the looks will use
   useEffect(() => {
@@ -22,7 +22,7 @@ export function Pad({ value, onChange }: { value: Ink; onChange: (v: Ink) => voi
   }, []);
 
   const at = (e: React.PointerEvent) => {
-    const r = canvas.current!.getBoundingClientRect();
+    const r = drag.current!;
     const tone = clamp(1 - ((e.clientY - r.top) / r.height) * 2, -1, 1);
     onChange({ h: Math.round(clamp((e.clientX - r.left) / r.width, 0, 1) * 360), tone: Math.abs(tone) < 0.07 ? 0 : Math.round(tone * 100) / 100 });
   };
@@ -38,10 +38,10 @@ export function Pad({ value, onChange }: { value: Ink; onChange: (v: Ink) => voi
   const shade = tone === 0 ? "full colour" : `${Math.round(Math.abs(tone) * 100)}% ${tone > 0 ? "white" : "black"}`;
   return (
     <div className="pad" tabIndex={0} role="slider" aria-label="colour" aria-valuemin={0} aria-valuemax={360} aria-valuenow={h} aria-valuetext={`hue ${h}, ${shade}`} onKeyDown={key}
-      onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = true; at(e); }}
+      onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = canvas.current!.getBoundingClientRect(); at(e); }}
       onPointerMove={(e) => drag.current && at(e)}
-      onPointerUp={() => (drag.current = false)}
-      onPointerCancel={() => (drag.current = false)}>
+      onPointerUp={() => (drag.current = null)}
+      onPointerCancel={() => (drag.current = null)}>
       <canvas ref={canvas} width={W} height={H} />
       <span className="pad-puck" style={{ left: `${(h / 360) * 100}%`, top: `${(1 - tone) * 50}%`, background: `rgb(${rgb(light(value)).join(" ")})` }} />
     </div>

@@ -4,6 +4,7 @@ import { account, cached } from "./api";
 import { auth } from "./auth";
 import { Dock } from "./dock";
 import { Ambient } from "./components/Ambient";
+import { Catch } from "./components/Catch";
 import { Stage } from "./components/Stage";
 import { Toasts } from "./components/Toasts";
 import { goTop, nav } from "./nav";
@@ -95,16 +96,20 @@ function Player() {
   return (
     <div className="body">
       <main className="main" key={JSON.stringify(route)}>
-        {route.page === "home" && <Home />}
-        {route.page === "search" && <Search />}
-        {route.page === "library" && <Library />}
-        {route.page === "queue" && <Queue />}
-        {route.page === "settings" && <SettingsPage />}
-        {route.page === "album" && <Album id={route.id} />}
-        {route.page === "playlist" && <Playlist id={route.id} />}
-        {route.page === "artist" && <Artist id={route.id} />}
+        <Catch>
+          {route.page === "home" && <Home />}
+          {route.page === "search" && <Search />}
+          {route.page === "library" && <Library />}
+          {route.page === "queue" && <Queue />}
+          {route.page === "settings" && <SettingsPage />}
+          {route.page === "album" && <Album id={route.id} />}
+          {route.page === "playlist" && <Playlist id={route.id} />}
+          {route.page === "artist" && <Artist id={route.id} />}
+        </Catch>
       </main>
-      <Stage />
+      <Catch>
+        <Stage />
+      </Catch>
       <div className="dock-anchor">
         <Dock items={NAV as unknown as { id: string; label: string; icon: string }[]} active={top} liquid={liquid}
           onPick={(id) => goTop({ page: id } as never)} />

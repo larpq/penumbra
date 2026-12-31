@@ -27,7 +27,7 @@ export function Playlist({ id }: { id: string }) {
         next = page.next;
       }
     } catch {
-      tracks = null;
+      if (!tracks?.length) tracks = null; // keep what came before a later page failed
     }
     return { p, tracks };
   }, [id]);

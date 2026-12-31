@@ -57,7 +57,7 @@ export function TrackList({
             </div>
             {album && t.album && (
               <div className="track-album">
-                <a onClick={() => go({ page: "album", id: t.album!.id })}>{t.album.name}</a>
+                <a onClick={() => t.album!.id && go({ page: "album", id: t.album!.id })}>{t.album.name}</a>
               </div>
             )}
             <button className="icon-btn row-act" title="add to queue" aria-label="add to queue" onClick={() => addToQueue(t.uri, t.name)}>

@@ -36,7 +36,7 @@ export function Home() {
       </div>
 
       <h2>jump back in</h2>
-      {recent.error ? <p className="muted">{recent.error}</p> : !recent.data ? <SkeletonTiles /> : albums.length ? (
+      {recent.error && !recent.data ? <p className="muted">{recent.error}</p> : !recent.data ? <SkeletonTiles /> : albums.length ? (
         <Rail>
           {albums.slice(0, 12).map((a, i) => (
             <Tile key={a.id} i={i} img={pick(a.images, 300)} title={a.name} sub={a.artists.map((x) => x.name).join(", ")}
@@ -46,7 +46,7 @@ export function Home() {
       ) : <p className="muted">nothing played recently.</p>}
 
       <h2>your playlists</h2>
-      {!lists.data ? <SkeletonTiles /> : (
+      {lists.error && !lists.data ? <p className="muted">{lists.error}</p> : !lists.data ? <SkeletonTiles /> : (
         <Rail>
           {lists.data.items.filter(Boolean).map((p, i) => (
             <Tile key={p.id} i={i} img={pick(p.images, 300)} title={p.name} sub={`by ${p.owner.display_name ?? "spotify"}`}

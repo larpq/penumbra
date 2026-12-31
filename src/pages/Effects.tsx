@@ -161,9 +161,9 @@ const MAX = 12;
 /** A vertical band fader, -12..+12 dB. */
 function Band({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
   const ref = useRef<HTMLDivElement>(null);
-  const drag = useRef(false);
+  const drag = useRef<DOMRect | null>(null); // measured once, so shaking visuals can't push the band around
   const at = (e: React.PointerEvent) => {
-    const r = ref.current!.getBoundingClientRect();
+    const r = drag.current!;
     const v = (0.5 - (e.clientY - r.top) / r.height) * 2 * MAX;
     return Math.round(Math.max(-MAX, Math.min(MAX, v)) * 2) / 2;
   };
@@ -171,10 +171,10 @@ function Band({ label, value, onChange }: { label: string; value: number; onChan
     <div className="band">
       <span className="band-val">{value > 0 ? "+" : ""}{value}</span>
       <div ref={ref} className={"band-track" + (value !== 0 ? " set" : "")} style={{ ["--g" as string]: value / MAX }}
-        onPointerDown={(e) => { (e.target as Element).setPointerCapture(e.pointerId); drag.current = true; onChange(at(e)); }}
+        onPointerDown={(e) => { (e.target as Element).setPointerCapture(e.pointerId); drag.current = ref.current!.getBoundingClientRect(); onChange(at(e)); }}
         onPointerMove={(e) => drag.current && onChange(at(e))}
-        onPointerUp={() => (drag.current = false)}
-        onPointerCancel={() => (drag.current = false)}
+        onPointerUp={() => (drag.current = null)}
+        onPointerCancel={() => (drag.current = null)}
         onDoubleClick={() => onChange(0)}
         role="slider" aria-label={`${label} hz`} aria-valuemin={-MAX} aria-valuemax={MAX} aria-valuenow={value} tabIndex={0}
         onKeyDown={(e) => {
