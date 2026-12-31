@@ -1,9 +1,10 @@
-import type { Rect, Scene } from "./scene";
+import type { Scene } from "./scene";
 
 /** Finds room between the covers and the writing, so nothing hangs behind something it should be seen next to. */
 export type Block = { x: number; y: number; w: number; h: number; k: number };
 
 export const blocks = (c: Scene): Block[] => [
+  ...c.taken,
   ...c.covers.map((r) => ({ ...r, k: 1 })),
   ...c.text.map((r) => ({ x: r.x - 6, y: r.y - 4, w: r.w + 12, h: r.h + 8, k: 1.4 })),
   ...[c.stage, c.dock].filter((r) => r.w).map((r) => ({ ...r, k: 0.55 })),
@@ -31,7 +32,3 @@ export function clearest<P>(list: Block[], r: number, any: () => P, spots: (p: P
   }
   return best;
 }
-
-/** Changes when the page does, not while it scrolls. */
-export const pageKey = (c: Scene) => `${c.w}x${c.h},${c.main.w | 0},${c.stage.x | 0},${c.covers.length},${c.text.length},${c.panels.length},${firstRow(c.covers)}`;
-const firstRow = (l: Rect[]) => (l.length ? `${l[0].x | 0},${l[0].w | 0}` : "");

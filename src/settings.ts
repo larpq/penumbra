@@ -1,6 +1,6 @@
 import { createStore } from "./store";
 import type { Dye, Ink } from "./visuals/dye";
-import { LOOKS, type LookId } from "./visuals/looks";
+import { has, LOOKS, type Changed, type LookId } from "./visuals/looks";
 
 export type Accent = "album" | "mono" | "ice" | "violet" | "rose" | "mint" | "amber";
 
@@ -25,12 +25,11 @@ export type Settings = {
   last_look: LookId; // what the v key switches back on
   look_dye: Partial<Record<LookId, Dye>>; // where each look gets its colour
   look_ink: Partial<Record<LookId, Ink>>; // the colour picked for it
+  look_parts: Changed; // which of its effects were switched on or off
   look_power: number; // 0..1, how hard everything hits
   feel_beat: boolean; // follow the sound penumbra is playing (windows)
   beat_delay: number; // ms, for headphones that play late
-  slams: boolean; // the app itself moves on hits
   flashes: boolean; // bright flashes, off unless asked for
-  live_liquid: boolean; // the heavy one: a real liquid simulation over the app
   // sound
   volume_curve: "linear" | "natural";
   volume_step: number; // 0..1 per shortcut press
@@ -66,12 +65,11 @@ export const DEFAULTS: Settings = {
   last_look: "hexxed",
   look_dye: {},
   look_ink: {},
+  look_parts: {},
   look_power: 0.7,
   feel_beat: true,
   beat_delay: 0,
-  slams: true,
   flashes: false,
-  live_liquid: false,
   volume_curve: "natural",
   volume_step: 0.05,
   take_over: false,
@@ -115,6 +113,7 @@ export function applySettingsClasses() {
   c.toggle("no-drift", s.eco || !s.drift);
   c.toggle("compact", s.compact);
   root.dataset.look = s.eco ? "off" : s.look;
+  root.dataset.letters = !s.eco && s.look !== "off" && has(s.look, "letters", s.look_parts) ? s.look : "off";
   root.style.setProperty("--amb", String(0.12 + s.backdrop * 0.5));
 }
 settings.sub(applySettingsClasses);

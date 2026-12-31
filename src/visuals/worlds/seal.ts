@@ -7,18 +7,18 @@ import { COMMON, type World } from "./common";
 /** hexxed: a star on its head in a seal that burns the song's name in runes, and the eye that opens in it. */
 
 const SEAL = `${COMMON}
-uniform sampler2D uRing, uStar, uRing0, uStar0; uniform float uTurn[2], uTurn0[2], uReveal, uOld, uOpen, uPupil;
+uniform sampler2D uRing, uStar, uRing0, uStar0; uniform float uTurn[2], uTurn0[2], uReveal, uOld, uOpen, uPupil, uShow[4], uWave;
 
-/** x: the line itself, y: its glow, z: the burning tip of the pen */
-vec3 burn(sampler2D s, vec2 p, float a, float upto) {
+/** x: the line itself, y: its glow, z: the burning tip of the pen. much: how much of the lines and of the symbols shows */
+vec3 burn(sampler2D s, vec2 p, float a, float upto, vec2 much) {
   vec2 u = turn(a) * p / ${(REACH * 2).toFixed(2)} + .5;
   if (any(greaterThan(abs(u - .5), vec2(.52)))) return vec3(0);
-  vec2 c = texture(s, u).rg;
-  float t = c.g / max(c.r, .02), on = smoothstep(upto + .012, upto - .004, t), g = 0., k = .30;
+  vec3 c = texture(s, u).rgb;
+  float t = c.g / max(c.r, .02), on = smoothstep(upto + .012, upto - .004, t), g = 0., k = .30, m = mix(much.x, much.y, min(c.b / max(c.r, .02), 1.));
   vec2 j = (hash2(gl_FragCoord.xy) - .5) * .004;
-  for (int i = 0; i < 5; i++) { vec2 q = textureLod(s, u + j * float(1 << i) * .5, float(i) + 2.).rg; g += k * q.r * smoothstep(upto + .03, upto - .03, q.g / max(q.r, .004)); k *= .86; }
+  for (int i = 0; i < 5; i++) { vec3 q = textureLod(s, u + j * float(1 << i) * .5, float(i) + 2.).rgb; g += k * mix(q.r * much.x, q.r * much.y, min(q.b / max(q.r, .004), 1.)) * smoothstep(upto + .03, upto - .03, q.g / max(q.r, .004)); k *= .86; }
   float near = exp(-abs(t - upto) * 70.) * step(upto, .999);
-  return vec3(c.r * on, g, near * (c.r + 1.5 * textureLod(s, u, 3.).r));
+  return vec3(c.r * on * m, g, near * m * (c.r + 1.5 * textureLod(s, u, 3.).r));
 }
 
 vec4 eye(vec2 q, float n) {
@@ -53,16 +53,19 @@ void main() {
   vec2 q = (p - uC) / uR; float r = length(q);
   // the heat bends what is behind it, a drop sends a wave outwards
   q += (vec2(s.g, s.b) - .5) * (.012 + .03 * uClap);
-  float wave = exp(-pow((r - (1. - uDrop) * 3.2) * 5., 2.)) * uDrop; q *= 1. - .10 * wave;
+  float wave = exp(-pow((r - (1. - uWave) * 3.2) * 5., 2.)) * uWave; if (uSeveral < .5) q *= 1. - .10 * wave;
 
-  vec3 b = burn(uRing, q, uTurn[0], uReveal) + burn(uStar, q, uTurn[1], uReveal);
-  if (uOld > .01) b += (burn(uRing0, q, uTurn0[0], 2.) + burn(uStar0, q, uTurn0[1], 2.)) * uOld * vec3(1, 1, 0) * smoothstep(1. - uOld, 1.15 - uOld, s.g + .25);
+  vec2 rings = vec2(uShow[1], uShow[2]), star = vec2(uShow[0], uShow[2]);
+  vec3 b = vec3(0);
+  if (rings.x + rings.y > 0.) b += burn(uRing, q, uTurn[0], uReveal, rings);
+  if (star.x + star.y > 0.) b += burn(uStar, q, uTurn[1], uReveal, star);
+  if (uOld > .01) b += (burn(uRing0, q, uTurn0[0], 2., rings) + burn(uStar0, q, uTurn0[1], 2., star)) * uOld * vec3(1, 1, 0) * smoothstep(1. - uOld, 1.15 - uOld, s.g + .25);
   float ember = .35 + 1.1 * smoothstep(.30, .72, s.g) + .35 * (s.b - .5);
   float hot = .55 + 1.1 * uLow + 1.9 * uKick + 1.2 * uDrop;
 
   float vis = 1. - .75 * uOpen * smoothstep(1.05, .55, length(q * vec2(1., 1.7)));
   // smoke stays deep and dark, the seal lights it from inside
-  vec3 deep = pow(uTint, vec3(1.4)); float thick = s.r * s.r;
+  vec3 deep = pow(uTint, vec3(1.4)); float thick = s.r * s.r * uShow[3];
   vec3 c = deep * thick * (.004 + .020 * uLow + .020 * uKick);
   c += deep * thick * exp(-abs(r - .88) * 4.2) * (.02 + .11 * uLow + .13 * uKick + .2 * uDrop);
   c += uAlbum * thick * .035 * smoothstep(.6, 1.7, r);
@@ -70,8 +73,10 @@ void main() {
   c += mix(uTint, uHot, .25 + .35 * uKick) * b.x * ember * hot * .85 * vis;
   c += mix(uHot, vec3(1.), .6) * b.z * 5.;
   c += deep * wave * .22;
-  if (uOpen > .01) { vec4 e = eye(vec2(q.x, -q.y) / .92, s.w * 6.); c = mix(c, e.rgb, e.a * smoothstep(0., .15, uOpen)); }
-  o = done(c, u);
+  // in front of other worlds it needs some dark to stand out from
+  float a = max(max(max(uShow[0], uShow[1]), uShow[2]) * .62 * smoothstep(1.3, .75, r), .45 * thick);
+  if (uOpen > .01) { vec4 e = eye(vec2(q.x, -q.y) / .92, s.w * 6.); e.a *= smoothstep(0., .15, uOpen); c = mix(c, e.rgb, e.a); a = max(a, e.a); }
+  o = done(c, a, u);
 }`;
 
 
@@ -97,7 +102,7 @@ export class SealWorld implements World {
     const up = (c: HTMLCanvasElement) => {
       const tex = gl.createTexture()!;
       gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, gl.RG, gl.UNSIGNED_BYTE, c);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, gl.RGB, gl.UNSIGNED_BYTE, c);
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -121,11 +126,8 @@ export class SealWorld implements World {
     }
   }
 
-  frame(c: Scene, u: Record<string, Value>) {
-    const { gl } = this;
+  step(c: Scene) {
     const { dt, t } = c;
-    if (!this.pages.length) return;
-
     // the rings turn slowly and get knocked on by the beat
     for (const p of this.pages) {
       p.turn += (p.v + 0.05) * dt;
@@ -140,19 +142,28 @@ export class SealWorld implements World {
 
     // the eye opens on a drop, stays while the song is full, and watches the cursor
     if (t - this.dropAt > 7 && beat.energy < 0.6) this.lid = 0;
-    if (t - this.dropAt > 26 || !c.playing) this.lid = 0;
+    if (t - this.dropAt > 26 || !c.playing || !c.want("eye")) this.lid = 0;
     this.blink -= dt;
     if (this.blink < -rnd(3, 7)) this.blink = 0.15;
     this.open += (this.lid * (this.blink > 0 ? 0.06 : 1) - this.open) * (1 - Math.exp(-dt * (this.lid ? 13 : 5)));
     this.pupil += (0.028 + 0.055 * beat.low + 0.05 * beat.kick - this.pupil) * (1 - Math.exp(-dt * 16));
+    // nothing big hangs right in front of its middle
+    if (c.want("star") || c.want("eye")) {
+      const r = Math.min(c.main.w * 0.46, c.main.h * 0.52) * 0.42;
+      c.taken.push({ x: c.main.x + c.main.w / 2 - r, y: c.main.y + c.main.h * 0.47 - r, w: r * 2, h: r * 2, k: 0.6 });
+    }
+  }
 
+  under({ t, on }: Scene, u: Record<string, Value>) {
     const [a, b = a] = this.pages;
+    if (!a) return;
     const age = t - this.born;
+    const { x } = this.tilt;
     this.main.use({
       ...u, uRing: { tex: a.ring }, uStar: { tex: a.star }, uRing0: { tex: b.ring }, uStar0: { tex: b.star },
-      uTurn: [a.turn, tilt.x], uTurn0: [b.turn, tilt.x], uReveal: 1.06 * (1 - (1 - clamp(age / 2.4)) ** 2.2), uOld: b === a ? 0 : clamp(1 - age / 1.3),
-      uDrop: Math.exp(-(t - this.dropAt) / 0.5), uOpen: this.open, uPupil: this.pupil,
+      uTurn: [a.turn, x], uTurn0: [b.turn, x], uReveal: 1.06 * (1 - (1 - clamp(age / 2.4)) ** 2.2), uOld: b === a ? 0 : clamp(1 - age / 1.3),
+      uShow: [on.star, on.rings, on.runes, on.smoke], uWave: u.uSeveral ? 0 : Math.exp(-(t - this.dropAt) / 0.5) * on.shock, uOpen: this.open * on.eye, uPupil: this.pupil,
     });
-    fullscreen(gl);
+    fullscreen(this.gl);
   }
 }

@@ -8,13 +8,21 @@ import { dyed, light as shine, type Ink } from "./dye";
 import { Front } from "./front";
 import { measure, NONE as none } from "./layout";
 import { Liquid } from "./liquid";
-import { LOOKS } from "./looks";
+import { has, HOME, LOOKS, plain, type WorldId } from "./looks";
+import { ALL, type Part } from "./parts";
 import { Rig } from "./rig";
-import type { RGB, Scene } from "./scene";
+import type { Look, RGB, Scene } from "./scene";
 
 const playing = () => !!player.get().track && !player.get().paused;
 /** The cover as linear light; covers without colour give a dim grey. */
 const light = (ink: Ink | null): RGB => (ink ? shine(ink) : [0.12, 0.12, 0.13]);
+/** A look in the colour it has now. No ink: its own. What runs in it is blood or chrome. */
+function painted(look: Look, ink: Ink | null, metal = look.metal): Look {
+  if (!ink && metal === look.metal) return { ...look };
+  const next = dyed({ ...look, metal }, ink ?? { h: look.hue, tone: 0 });
+  return ink ? next : { ...look, metal, deep: next.deep, thin: next.thin };
+}
+const WORLDS = Object.keys(HOME) as WorldId[];
 
 /** Runs a look: one loop that listens, moves the app and draws both layers. Returns how to stop it; `lost` is told when the graphics driver did. */
 export function start(rig: HTMLElement, under: HTMLElement, over: HTMLElement, lost: () => void) {
@@ -29,9 +37,12 @@ export function start(rig: HTMLElement, under: HTMLElement, over: HTMLElement, l
     off.push(() => t.removeEventListener(type, f as EventListener, o));
   };
 
+  let wants = new Set<Part>();
+  const each = <T,>(f: (id: WorldId) => T) => Object.fromEntries(WORLDS.map((id) => [id, f(id)])) as Record<WorldId, T>;
   const c: Scene = {
-    w: innerWidth, h: innerHeight, t: 0, dt: 0, look: LOOKS.hexxed, power: 0.7, flashes: false, album: [0.1, 0.1, 0.1],
-    mouse: { x: innerWidth / 2, y: innerHeight / 2 }, playing: false, main: none, stage: none, dock: none, art: null, covers: [], panels: [], text: [],
+    w: innerWidth, h: innerHeight, t: 0, dt: 0, look: { ...LOOKS.hexxed }, worlds: each((id) => ({ ...LOOKS[HOME[id]] })), power: 0.7, flashes: false, album: [0.1, 0.1, 0.1],
+    on: Object.fromEntries(ALL.map((p) => [p, 0])) as Record<Part, number>, want: (p) => wants.has(p),
+    mouse: { x: innerWidth / 2, y: innerHeight / 2 }, playing: false, main: none, stage: none, dock: none, art: null, covers: [], panels: [], text: [], page: 0, taken: [],
   };
 
   // ---- following the app ----------------------------------------------------
@@ -49,25 +60,36 @@ export function start(rig: HTMLElement, under: HTMLElement, over: HTMLElement, l
   };
   let stale = 0; // seconds until the layout is measured again
   let moving = 0; // a page is sliding in: measure often
+  let resting = 0; // seconds until scrolling counts as over
+  let page = "";
   const look = () => {
     camera.rest();
     Object.assign(c, measure(rig));
     camera.find(c);
     stale = 0.5;
+    // what hangs behind the app looks for new places on another page, not whenever a title changes
+    const now = [c.w, c.h, c.main.x | 0, c.main.w | 0, rig.querySelector(".main")?.scrollHeight, turns].join();
+    if (now !== page && moving <= 0.3 && resting <= 0) (page = now), c.page++;
   };
+  let turns = 0; // pages turned
 
-  let wanted = c.look; // the colours change over, they don't jump
+  // the colours change over, they don't jump
+  let shown = "";
+  let wanted = { look: c.look, worlds: c.worlds };
   const follow = () => {
     const s = settings.get();
     if (s.look !== "off") {
+      const id = s.look;
       const ink = lookInk();
-      const next = ink ? dyed(LOOKS[s.look], ink) : LOOKS[s.look];
-      if (next.world !== c.look.world || !c.t) c.look = { ...next };
-      wanted = next;
+      wants = new Set(LOOKS[id].parts.filter((p) => has(id, p, s.look_parts)));
+      const own = painted(plain(id, s.look_parts), ink, +wants.has("chrome"));
+      wanted = { look: own, worlds: each((w) => (HOME[w] === id ? own : painted(LOOKS[HOME[w]], ink))) };
+      if (id !== shown) (c.look = { ...own }), (c.worlds = each((w) => ({ ...wanted.worlds[w] })));
+      shown = id;
     }
     c.power = 0.25 + 0.75 * s.look_power;
     c.flashes = s.flashes;
-    const pours = s.live_liquid && c.look.liquid > 0;
+    const pours = wants.has("live");
     if (pours && !live) (live = new Liquid()).resize(c.w, c.h);
     if (!pours && live) live = (live.destroy(), null);
     const want = s.feel_beat && playing() && isLocal() && !document.hidden;
@@ -95,6 +117,7 @@ export function start(rig: HTMLElement, under: HTMLElement, over: HTMLElement, l
   off.push(cover.sub(paint));
   off.push(nav.sub(() => {
     front.turn(c.main);
+    turns++;
     moving = 0.7;
     stale = 0;
     awake = 1;
@@ -114,7 +137,8 @@ export function start(rig: HTMLElement, under: HTMLElement, over: HTMLElement, l
       for (const l of [c.covers, c.panels, c.text]) for (const r of l) if (r.x < c.main.x + c.main.w && r.x + r.w > c.main.x) r.y -= d;
     }
     stale = Math.min(stale, 0.03);
-    awake = Math.max(awake, 0.5);
+    resting = 0.45;
+    awake = Math.max(awake, 0.8);
   }, { capture: true, passive: true });
 
   off.push(onHit((what, s) => {
@@ -122,8 +146,7 @@ export function start(rig: HTMLElement, under: HTMLElement, over: HTMLElement, l
     front.hit(what, s, c);
     back.hit(what, s, c);
     live?.hit(what, s, c);
-    const { slams, animations, flashes } = settings.get();
-    if (slams && animations && !still.matches) camera.hit(what, s * c.power, flashes && (c.look.world === "seal" || c.look.world === "foil"));
+    if (settings.get().animations && !still.matches) camera.hit(what, s * c.power, { shake: c.want("shake"), tear: c.want("tear"), negative: c.flashes && c.want("negative") });
   }));
 
   // ---- the loop ---------------------------------------------------------------
@@ -154,8 +177,14 @@ export function start(rig: HTMLElement, under: HTMLElement, over: HTMLElement, l
       if (moving > 0) stale = 0.04;
     }
     moving -= c.dt;
+    if (resting > 0 && (resting -= c.dt) <= 0) c.page++;
     camera.step(c.dt);
-    for (const k of ["light", "hot", "deep", "thin"] as const) c.look[k] = c.look[k].map((v, i) => v + (wanted[k][i] - v) * (1 - Math.exp(-c.dt * 4))) as RGB;
+    const ease = (v: number, to: number, speed: number) => (Math.abs(to - v) < 0.004 ? to : v + (to - v) * (1 - Math.exp(-c.dt * speed)));
+    for (const [now, to] of [[c.look, wanted.look], ...WORLDS.map((w) => [c.worlds[w], wanted.worlds[w]])]) {
+      for (const k of ["light", "hot", "deep", "thin"] as const) now[k] = now[k].map((v, i) => v + (to[k][i] - v) * (1 - Math.exp(-c.dt * 4))) as RGB;
+      now.metal = ease(now.metal, to.metal, 4);
+    }
+    for (const p of ALL) c.on[p] = ease(c.on[p], +wants.has(p), 5);
     try {
       back.frame(c);
       live?.frame(c);

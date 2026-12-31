@@ -1,17 +1,23 @@
 import { Fur } from "../fur";
 import { fullscreen, NOISE, Program, Quads, type GL, type Value } from "../gl";
 import { beat, type Hit } from "../beat";
-import { blocks, hidden, pageKey, type Block } from "../place";
+import { blocks, hidden, type Block } from "../place";
+import type { Part } from "../parts";
 import { clamp, pick, rnd, type Scene } from "../scene";
 import { COMMON, type World } from "./common";
 
-/** beast: the app lives in its fur. Hits run through it, the cursor combs it, and its eyes open on the beat and watch. */
+/**
+ * beast: the app lives in its fur. Hits run through it, the cursor combs it,
+ * and its eyes open on the beat and watch. In front of other worlds the fur
+ * opens around the page like a hood, so they can be seen.
+ */
+const BACKDROPS: Part[] = ["foil", "bleed", "lasers", "storm", "waves", "star", "rings", "runes", "eye", "smoke"];
 
 /** The skin under the fur. */
 const SKIN = `${COMMON}
 void main() {
   vec2 u = gl_FragCoord.xy / uRes; vec4 s = texture(uSmoke, u);
-  o = done(pow(uTint, vec3(1.3)) * (.004 + .02 * s.r) + uHot * s.r * s.r * (.004 + .05 * uKick + .10 * uDrop), u);
+  o = done(pow(uTint, vec3(1.3)) * (.004 + .02 * s.r) + uHot * s.r * s.r * (.004 + .05 * uKick + .10 * uDrop), 1., u);
 }`;
 
 /** a: middle, half width, how open. b: where it looks, pupil, seed. */
@@ -117,8 +123,10 @@ export class BeastWorld implements World {
   private locks: Quads;
   private brows: Quads;
   private balls: Quads;
-  private size = "";
-  private page = "";
+  private coat = "";
+  private page = -1;
+  /** how far the fur has grown, 0..1 */
+  private long = 0;
   private eyes = EYES.map(() => new Eye());
   /** the pushes: a sheet of springs, a few pixels apart, that pass a knock on to their neighbours */
   private nx = 0;
@@ -143,21 +151,45 @@ export class BeastWorld implements World {
     this.field = gl.createTexture()!;
   }
 
-  /** The coat: rows of locks from the bottom up, so every row hangs over the one below. */
-  private grow(c: Scene) {
+  /** The coat: every lock hangs over the ones it points at. `hood`: with an opening for the page. */
+  private grow(c: Scene, hood: boolean) {
     const { gl, locks } = this;
     const k = clamp(Math.sqrt((c.w * c.h) / 873200) ** 0.7, 0.75, 1.7);
     const dx = 13.5 * k;
     const dy = 21 * k;
-    locks.n = 0;
+    const edge = hood ? 60 * k : 30;
     const wave = (x: number, y: number) => Math.sin(x * 0.0061 + 1.3 * Math.sin(y * 0.0043 + 0.6)) + 0.6 * Math.sin(y * 0.0087 + x * 0.0031 + 2) + 0.35 * Math.sin(x * 0.017 - y * 0.011);
-    for (let y = c.h + 30; y > -110 * k; y -= dy) {
-      for (let x = -30 + rnd(dx); x < c.w + 30; x += dx * rnd(0.75, 1.25)) {
+    // how far outside the opening, a box with very round corners, and which way is out
+    const [cx, cy, hx, hy] = [c.main.x + c.main.w / 2, c.h / 2, c.main.w / 2 - 4 * k, c.h / 2 - 2 * k];
+    const round = Math.min(hx, hy) * 0.62;
+    const out = (x: number, y: number) => {
+      const qx = Math.abs(x - cx) - hx + round;
+      const qy = Math.abs(y - cy) - hy + round;
+      const l = Math.hypot(Math.max(qx, 0), Math.max(qy, 0));
+      const n = l > 0 ? [Math.max(qx, 0) / l, Math.max(qy, 0) / l] : qx > qy ? [1, 0] : [0, 1];
+      return { d: l + Math.min(Math.max(qx, qy), 0) - round, nx: n[0] * Math.sign(x - cx), ny: n[1] * Math.sign(y - cy) };
+    };
+    const all: { at: number; lock: Parameters<Quads["add"]> }[] = [];
+    for (let y = c.h + edge; y > -110 * k; y -= dy) {
+      for (let x = -edge + rnd(dx); x < c.w + edge; x += dx * rnd(0.75, 1.25)) {
         const w = wave(x, y);
         const stripe = Math.sin((x + 60 * w) * 0.021 + 2.2 * Math.sin(y * 0.0075 + w));
-        locks.add(x, y + rnd(-dy, dy) * 0.6, rnd(74, 124) * k, rnd(26, 40) * k, 0.34 * w + rnd(-0.16, 0.16), rnd(), clamp(0.55 + stripe * 1.6 + rnd(-0.15, 0.15)), rnd(0.7, 1.15));
+        const y0 = y + rnd(-dy, dy) * 0.6;
+        let hang = 0.34 * w + rnd(-0.16, 0.16);
+        let at = y0;
+        if (hood) {
+          const { d, nx, ny } = out(x, y0);
+          if (d < -14 * k * (0.5 + 0.5 * w)) continue;
+          // along the opening it points inwards, further out it hangs down again
+          const in_ = clamp(1 - (d - 20 * k) / (110 * k));
+          hang = Math.atan2(nx * in_, -ny * in_ + (1 - in_)) + hang * (1 - 0.3 * in_);
+          at = y0 * (1 - in_) + (c.h + edge - d) * in_;
+        }
+        all.push({ at, lock: [x, y0, rnd(74, 124) * k, rnd(26, 40) * k, hang, rnd(), clamp(0.55 + stripe * 1.6 + rnd(-0.15, 0.15)), rnd(0.7, 1.15)] });
       }
     }
+    locks.n = 0;
+    for (const { lock } of all.sort((a, b) => b.at - a.at)) locks.add(...lock);
     this.nx = Math.ceil(c.w / 26) + 1;
     this.ny = Math.ceil(c.h / 26) + 1;
     const n = this.nx * this.ny;
@@ -169,7 +201,7 @@ export class BeastWorld implements World {
     for (const q of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, q, gl.CLAMP_TO_EDGE);
   }
 
-  /** The eyes go where they can see and be seen. */
+  /** The eyes go where they can see and be seen. One that still can stays. */
   private place(c: Scene) {
     const list = blocks(c);
     const taken: Block[] = [];
@@ -179,10 +211,12 @@ export class BeastWorld implements World {
       const h = r * 1.3;
       let best = 1e9;
       const goal = this.eyes[i].goal;
+      const was = { ...goal };
       for (let n = 0; n < 260; n++) {
-        const x = rnd(r * 0.8, c.w - r * 0.8);
-        const y = rnd(r * 0.55, c.h - r * 0.5);
-        const cost = hidden(x - w / 2, y - h / 2, w, h, list) + hidden(x - w * 0.8, y - h * 0.8, w * 1.6, h * 1.6, taken) * 2.5 + rnd(0.05);
+        const here = !n && was.r > 0;
+        const x = here ? Math.min(was.x, c.w - r * 0.8) : rnd(r * 0.8, c.w - r * 0.8);
+        const y = here ? Math.min(was.y, c.h - r * 0.5) : rnd(r * 0.55, c.h - r * 0.5);
+        const cost = hidden(x - w / 2, y - h / 2, w, h, list) + hidden(x - w * 0.8, y - h * 0.8, w * 1.6, h * 1.6, taken) * 2.5 + (here ? -0.1 : rnd(0.05));
         if (cost < best) (best = cost), (goal.x = x), (goal.y = y);
       }
       goal.r = best < 0.42 ? r : 0;
@@ -205,6 +239,7 @@ export class BeastWorld implements World {
   }
 
   private wake(n: number, s: number) {
+    if (!this.awake) return;
     const shut = this.eyes.filter((e) => e.goal.r && (e.left <= 0 || e.want < 0.9));
     for (let i = 0; i < n; i++) {
       const e = pick(shut.length ? shut : this.eyes);
@@ -212,6 +247,9 @@ export class BeastWorld implements World {
       e.want = Math.max(e.want, 0.8 + 0.35 * s);
     }
   }
+
+  /** false while the eyes are switched off */
+  private awake = true;
 
   hit(what: Hit, s: number, c: Scene) {
     const at = pick(this.eyes.filter((e) => e.r > 0)) ?? { x: c.w / 2, y: c.h / 2 };
@@ -226,7 +264,7 @@ export class BeastWorld implements World {
     }
     if (what === "drop") {
       this.stand = 1;
-      for (const e of this.eyes) (e.left = rnd(7, 16)), (e.want = 1.3);
+      if (this.awake) for (const e of this.eyes) (e.left = rnd(7, 16)), (e.want = 1.3);
       this.knock(c.w * 0.4, c.h * 0.5, 620, 60 * c.power);
     }
   }
@@ -282,15 +320,19 @@ export class BeastWorld implements World {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, nx, ny, 0, gl.RGBA, gl.FLOAT, out);
   }
 
-  frame(c: Scene, u: Record<string, Value>) {
-    const { gl, eyes, mouse } = this;
+  step(c: Scene) {
+    const { eyes, mouse } = this;
     const { dt } = c;
-    const size = `${c.w}x${c.h}`;
-    if (size !== this.size) (this.size = size), this.grow(c);
-    const page = pageKey(c);
-    if (page !== this.page) {
+    const hood = BACKDROPS.some(c.want);
+    const coat = `${c.w}x${c.h}` + (hood ? `,${c.main.x | 0},${c.main.w | 0}` : "");
+    // it grows in when it's switched on, and has to grow anew where the opening changes
+    const other = coat !== this.coat;
+    if (other && (this.long < 0.05 || this.coat.split(",").length === coat.split(",").length)) (this.coat = coat), this.grow(c, hood);
+    this.long += (+(c.want("fur") && !(other && coat !== this.coat)) - this.long) * (1 - Math.exp(-dt * 6));
+    this.awake = c.want("eyes");
+    if (c.page !== this.page) {
       this.place(c);
-      this.page = page;
+      this.page = c.page;
     }
     const vx = (c.mouse.x - mouse.x) / Math.max(dt, 0.004);
     const vy = (c.mouse.y - mouse.y) / Math.max(dt, 0.004);
@@ -301,19 +343,31 @@ export class BeastWorld implements World {
     this.stand *= Math.exp(-dt / 0.9);
 
     // while music plays two of them are always awake; without it they sleep, but now and then one checks on you
-    if (!c.playing) {
+    if (!this.awake) for (const e of eyes) e.left = 0;
+    else if (!c.playing) {
       for (const e of eyes) e.left = Math.min(e.left, 3.5);
       if (rnd() < dt * 0.14) this.wake(1, 0);
     } else if (eyes.filter((e) => e.left > 0.3).length < 2) this.wake(1, 0.3);
     for (const e of eyes) e.step(c, this.idle);
+  }
 
+  under(_: Scene, u: Record<string, Value>) {
     this.skin.use(u);
-    fullscreen(gl);
-    const all: Record<string, Value> = {
-      ...u, uField: { tex: this.field }, uEyes: eyes.flatMap((e) => [e.x, e.y, e.r, Math.min(1, e.open)]), uStand: this.stand * (0.6 + 0.4 * beat.kick), uShiver: beat.hat, uQuietly: 1, uUnder: 1, uRoot: 0.03, uMask: u.uQuiet, uBelow: 0,
-    };
-    this.fur.draw(this.locks, all, true);
-    for (const e of eyes) {
+    fullscreen(this.gl);
+  }
+
+  private hair = (u: Record<string, Value>): Record<string, Value> => ({
+    ...u, uField: { tex: this.field }, uEyes: this.eyes.flatMap((e) => [e.x, e.y, e.r, Math.min(1, e.open)]), uStand: this.stand * (0.6 + 0.4 * beat.kick), uShiver: beat.hat, uQuietly: 1, uUnder: 1, uRoot: 0.03, uMask: u.uQuiet, uBelow: 0, uLong: this.long,
+  });
+
+  over(_: Scene, u: Record<string, Value>) {
+    if (this.long > 0.02) this.fur.draw(this.locks, this.hair(u), true);
+  }
+
+  top(_: Scene, u: Record<string, Value>) {
+    const { gl } = this;
+    const all = this.hair(u);
+    for (const e of this.eyes) {
       if (e.r < 5 || e.open < 0.02) continue;
       gl.enable(gl.BLEND);
       gl.blendEquation(gl.FUNC_ADD);
@@ -322,7 +376,7 @@ export class BeastWorld implements World {
       this.ball.use(u);
       this.balls.draw();
       this.brow(e);
-      this.fur.draw(this.brows, { ...all, uEyes: NOBODY, uUnder: 0, uRoot: 0.42 });
+      this.fur.draw(this.brows, { ...all, uEyes: NOBODY, uUnder: 0, uRoot: 0.42, uLong: 1 });
     }
   }
 

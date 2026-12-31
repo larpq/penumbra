@@ -64,9 +64,13 @@ export class Rig {
     };
   }
 
-  hit(what: Hit, k: number, negative: boolean) {
+  hit(what: Hit, k: number, may: { shake: boolean; tear: boolean; negative: boolean }) {
     const { s } = this;
     const way = Math.random() < 0.5 ? -1 : 1;
+    if (may.tear && what === "clap" && k > 0.42) this.tear = Math.max(this.tear, 0.5 * k);
+    if (may.tear && what === "drop") this.tear = 1.3 * k;
+    if (may.negative && this.rest_ <= 0 && (what === "drop" || (what === "clap" && k > 0.5))) (this.copy = what === "drop" ? 0.085 : 0.035), (this.rest_ = 0.5);
+    if (!may.shake) return;
     if (what === "kick") {
       s.y.hit(7 * k); s.z.hit(0.013 * k); s.x.hit(rnd(-4, 4) * k); s.roll.hit(rnd(0.12, 0.4) * way * k); s.tip.hit(-0.9 * k);
       s.artY.hit(6 * k); s.artZ.hit(0.03 * k); s.headY.hit(7 * k); s.dockY.hit(9 * k); s.dockR.hit(1.1 * way * k);
@@ -75,14 +79,11 @@ export class Rig {
       s.x.hit(10 * way * k); s.roll.hit(-0.42 * way * k); s.turn.hit(1.3 * way * k); s.z.hit(0.006 * k);
       s.artR.hit(1.9 * way * k); s.headX.hit(14 * way * k); s.dockR.hit(-1.3 * way * k);
       this.rough = Math.max(this.rough, k * 0.8);
-      if (k > 0.42) this.tear = Math.max(this.tear, 0.5 * k);
     } else if (what === "drop") {
       s.z.hit(0.075 * k); s.y.hit(20 * k); s.roll.hit(1.5 * way * k); s.tip.hit(-2.6 * k); s.turn.hit(2 * way * k);
       s.artZ.hit(0.1 * k); s.artR.hit(3.6 * way * k); s.headY.hit(18 * k); s.dockY.hit(22 * k);
       this.rough = 1.9 * k;
-      this.tear = 1.3 * k;
     }
-    if (negative && this.rest_ <= 0 && (what === "drop" || (what === "clap" && k > 0.5))) (this.copy = what === "drop" ? 0.085 : 0.035), (this.rest_ = 0.5);
   }
 
   step(dt: number) {

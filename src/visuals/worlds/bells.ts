@@ -1,13 +1,13 @@
 import { fullscreen, NOISE, Program, Quads, type GL, type Value } from "../gl";
 import type { Hit } from "../beat";
-import { blocks, hidden, pageKey, type Block } from "../place";
+import { blocks, hidden, type Block } from "../place";
 import { rnd, type Scene } from "../scene";
 import { COMMON, type World } from "./common";
 
 /** bells: chrome bells hang on cords behind the app, in an acid storm. Every hit rings one of them, and the cursor can too. */
 
 const SKY = `${COMMON}
-uniform vec4 uWave[8]; uniform vec3 uBolt; uniform float uFlash;
+uniform vec4 uWave[8]; uniform vec3 uBolt; uniform float uFlash, uClouds;
 float ridge(vec2 p) { return 1. - abs(2. * noise(p) - 1.); }
 void main() {
   vec2 u = gl_FragCoord.xy / uRes; float wide = uSize.x / uSize.y; vec2 p = vec2(u.x * wide, 1. - u.y);
@@ -23,20 +23,21 @@ void main() {
   float a = fbm(q + s.xw * 1.3), b = fbm(q * 2.3 + vec2(uT * .05, a * 2.));
   float cloud = smoothstep(.25, .85, a * .7 + b * .45), roll = pow(ridge(q * 1.4 + a * 1.7), 3.);
   float low = smoothstep(.15, 1.15, p.y);                               // acid light comes from the ground
-  vec3 grey = vec3(.62, .70, .60);
+  vec3 grey = mix(vec3(.66), uTint / max(max(uTint.r, uTint.g), uTint.b), .06);
   vec3 c = grey * (.004 + .034 * cloud * cloud + .060 * roll * cloud) * (1. - .4 * low);
   c += uTint * low * low * (.05 + .16 * cloud) * (.35 + .9 * uLow + .8 * uKick);
   c += uTint * roll * cloud * .10 * (.3 + uLow + uKick);
   c += uAlbum * cloud * .02;
+  c *= uClouds;
   // lightning inside the clouds
-  float near = exp(-length((p - uBolt.xy) * vec2(1., 1.5)) * 3.2); c += mix(grey, uTint, .35) * near * cloud * uFlash * (.35 + .9 * roll);
+  float near = exp(-length((p - uBolt.xy) * vec2(1., 1.5)) * 3.2); c += mix(grey, uTint, .35) * near * mix(.25, 1., uClouds) * cloud * uFlash * (.35 + .9 * roll);
   if (uBolt.z > .01) {
     float x = p.x - uBolt.x + .10 * (fbm(vec2(p.y * 3.1, uBolt.x * 40.)) - .5) + .035 * (noise(vec2(p.y * 23., uBolt.x * 70.)) - .5), e = smoothstep(.95, .3, p.y);
     c += mix(vec3(.9, 1., .85), uTint, .3) * (exp(-abs(x) * 420.) * 3. + exp(-abs(x) * 40.) * .18) * uBolt.z * e;
   }
   c += uTint * line * .55;
   c *= 1. - .45 * smoothstep(.35, 1., length((u - .5) * vec2(1.2, 1.)));
-  o = done(c, u);
+  o = done(c, uClouds * min(.95, .35 + .8 * cloud * cloud + .5 * low * low), u);
 }`;
 
 /** The cords, in short pieces: a from, to; b half as thick, how far along, light, how far away. */
@@ -195,7 +196,7 @@ const HUNG = [
 ];
 const LINKS = 11;
 /** The cords go on above the window. */
-const ABOVE = 260;
+const above = (len: number) => Math.max(260, 60 - len);
 
 /** A bell on its cord. The cord is a chain of points; the last one is the knot, and heavy. */
 class Hung {
@@ -216,12 +217,12 @@ class Hung {
   private pull = 0;
   constructor(readonly k: (typeof HUNG)[number]) {}
 
-  hang() {
+  hang(len: number) {
     this.x = this.goal.x;
-    this.len = this.goal.len;
+    this.len = len;
     for (let i = 0; i <= LINKS; i++) {
       this.px[i] = this.ox[i] = this.x;
-      this.py[i] = this.oy[i] = -ABOVE + ((this.len + ABOVE) * i) / LINKS;
+      this.py[i] = this.oy[i] = -above(len) + ((len + above(len)) * i) / LINKS;
     }
   }
 
@@ -256,13 +257,14 @@ class Hung {
 
   step(dt: number, t: number, i0: number) {
     const { k, px, py, ox, oy, goal } = this;
-    if (!Number.isFinite(this.a + px[LINKS])) (this.a = this.v = this.c = this.cv = this.pull = 0), this.hang();
+    if (!Number.isFinite(this.a + px[LINKS])) (this.a = this.v = this.c = this.cv = this.pull = 0), this.hang(goal.len);
     const move = 1 - Math.exp(-dt * 2.6);
     this.x += Math.max(-900 * dt, Math.min(900 * dt, (goal.x - this.x) * move));
-    this.len += Math.max(-700 * dt, Math.min(700 * dt, (goal.len - this.len) * move));
+    this.len += Math.max((goal.len < 0 ? -2600 : -700) * dt, Math.min(700 * dt, (goal.len - this.len) * move));
+    const top = -above(this.len);
     const n = 3;
     const h = dt / n;
-    const link = (this.len + ABOVE) / LINKS;
+    const link = (this.len - top) / LINKS;
     for (let s = 0; s < n; s++) {
       const kx = px[LINKS] - ox[LINKS];
       for (let i = 1; i <= LINKS; i++) {
@@ -276,7 +278,7 @@ class Hung {
       }
       for (let it = 0; it < 14; it++) {
         px[0] = this.x;
-        py[0] = -ABOVE;
+        py[0] = top;
         for (let i = 0; i < LINKS; i++) {
           const dx = px[i + 1] - px[i];
           const dy = py[i + 1] - py[i];
@@ -316,7 +318,10 @@ export class BellWorld implements World {
   private flash = 0;
   private turn = 0;
   private lastBolt = -9;
-  private page = "";
+  private page = -1;
+  private hung = false;
+  /** what the bells and their cords cover */
+  private spots: Block[] = [];
   private mouse = { x: 0, y: 0 };
   private struck: number[] = [];
 
@@ -339,7 +344,7 @@ export class BellWorld implements World {
   /** Finds every bell a place where it and its cord can be seen. */
   private place(c: Scene) {
     const list = blocks(c);
-    const taken: Block[] = [];
+    const taken: Block[] = (this.spots = []);
     HUNG.forEach((k, i) => {
       const u = this.unit(i, c);
       const big = k.need < 1;
@@ -347,6 +352,7 @@ export class BellWorld implements World {
       const tall = u * 1.42;
       let best = 1e9;
       const goal = this.bells[i].goal;
+      const was = this.hung ? { ...goal } : null;
       for (let a = 0; a <= 40; a++) {
         for (let b = 0; b <= 24; b++) {
           const x = c.w * (0.02 + (0.96 * a) / 40);
@@ -356,7 +362,8 @@ export class BellWorld implements World {
           const cost =
             hidden(x - w / 2, y - u * 0.1, w, tall * k.need, list) * 1.6 + hidden(x - 4, 0, 8, y, list) * 0.9 + (big ? hidden(x - wide / 2, y + tall * k.need, wide, tall * (1 - k.need), list) * 1.2 : 0) +
             hidden(x - wide / 2, y - u * 0.1, wide, tall, taken) * 3 + hidden(x - 4, 0, 8, y, taken) * 1.5 +
-            Math.abs(x / c.w - k.x) * 0.5 + Math.abs(y / c.h - k.y) * 0.7;
+            // where it would like to be; one that hangs well stays there
+            Math.abs(x / c.w - k.x) * 0.5 + Math.abs(y / c.h - k.y) * 0.7 + (was ? Math.min(0.12, Math.hypot(x - was.x, y - was.len) / c.h) : 0);
           if (cost < best) (best = cost), (goal.x = x), (goal.len = y);
         }
       }
@@ -383,15 +390,20 @@ export class BellWorld implements World {
     }
   }
 
-  frame(c: Scene, u: Record<string, Value>) {
-    const { gl, bells, mouse } = this;
+  step(c: Scene) {
+    const { bells, mouse } = this;
     const { dt, h } = c;
-    const page = pageKey(c);
-    if (page !== this.page) {
-      this.place(c);
-      if (!this.page) for (const b of bells) b.hang();
-      this.page = page;
+    const show = c.want("bells");
+    if (c.page !== this.page || show !== this.hung) {
+      const up = (i: number) => -this.unit(i, c) * 1.7;
+      if (show) this.place(c);
+      // they're let down into the window, and pulled up out of it when they're switched off
+      if (show && !this.hung) bells.forEach((b, i) => b.hang(up(i)));
+      if (!show) bells.forEach((b, i) => (b.goal.len = up(i)));
+      this.page = c.page;
+      this.hung = show;
     }
+    if (show) c.taken.push(...this.spots);
     this.flash *= Math.exp(-dt / 0.13);
     this.bolt[2] *= Math.exp(-dt / 0.11);
 
@@ -401,34 +413,38 @@ export class BellWorld implements World {
     Object.assign(mouse, c.mouse);
     const pushed = Math.abs(vx) + Math.abs(vy) > 30 && Math.abs(vx) < 9000;
 
-    const order = bells.map((_, i) => i).sort((a, b) => HUNG[b].far - HUNG[a].far);
-    for (const i of order) {
-      const b = bells[i];
+    for (const [i, b] of bells.entries()) {
       const unit = this.unit(i, c);
       if (pushed) b.brush(c.mouse.x, c.mouse.y, vx, vy, 34, unit);
       b.step(dt, c.t, i);
-      const x = b.px[LINKS];
-      const y = b.py[LINKS];
+      const [x, y] = show ? [b.px[LINKS], b.py[LINKS]] : [HUNG[i].x * c.w, HUNG[i].y * h];
       if (this.struck.includes(i)) this.waves.unshift({ x: (x - Math.sin(b.a) * unit * 1.2) / h, y: (y + Math.cos(b.a) * unit * 1.2) / h, r: (unit / h) * 0.45, s: (i ? 0.45 : 0.9) * b.ring });
     }
     this.struck = [];
     this.waves = this.waves.slice(0, 8).filter((v) => ((v.r += dt * 0.95), (v.s *= Math.exp(-dt / 0.42)), v.s > 0.004));
-    const waves = this.waves.flatMap((v) => [v.x, v.y, v.r, v.s]);
+  }
+
+  under({ on }: Scene, u: Record<string, Value>) {
+    const waves = this.waves.flatMap((v) => [v.x, v.y, v.r, v.s * on.waves]);
     while (waves.length < 32) waves.push(0);
+    const [x, y, bolt] = this.bolt;
+    this.sky.use({ ...u, uWave: waves, uBolt: [x, y, bolt * on.lightning], uFlash: this.flash * on.lightning, uClouds: on.storm });
+    fullscreen(this.gl);
+  }
 
-    this.sky.use({ ...u, uWave: waves, uBolt: this.bolt, uFlash: this.flash });
-    fullscreen(gl);
-
+  over(c: Scene, u: Record<string, Value>) {
+    const { gl } = this;
+    const flash = this.flash * c.on.lightning;
     gl.enable(gl.BLEND);
+    gl.blendEquation(gl.FUNC_ADD);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    for (const i of order) {
-      const b = bells[i];
+    for (const [i, b] of [...this.bells.entries()].sort(([a], [b]) => HUNG[b].far - HUNG[a].far)) {
       const unit = this.unit(i, c);
       this.rope(b, Math.max(1.7, 0.02 * unit), b.ring * 0.5, HUNG[i].far);
-      this.cord.use({ ...u, uFlash: this.flash });
+      this.cord.use({ ...u, uFlash: flash });
       this.pieces.draw();
       this.box.add(b.px[LINKS] - Math.sin(b.a) * unit * (KNOT - MID), b.py[LINKS] + Math.cos(b.a) * unit * (KNOT - MID), unit, b.a, b.tip, b.ring, b.c, HUNG[i].far);
-      this.bell.use({ ...u, uShape: { tex: this.shape }, uFlash: this.flash });
+      this.bell.use({ ...u, uShape: { tex: this.shape }, uFlash: flash });
       this.box.draw();
     }
     gl.disable(gl.BLEND);

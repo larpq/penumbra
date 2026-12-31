@@ -3,7 +3,7 @@
  * the song's name, and the name itself is written around the edge in runes
  * nobody can read. Drawn once per song into two small pictures (the rings turn,
  * the star stands still). Red is the line, green is when the pen gets there,
- * which lets the shader burn it in stroke by stroke.
+ * which lets the shader burn it in stroke by stroke. Blue marks the symbols.
  */
 
 const TAU = Math.PI * 2;
@@ -45,6 +45,8 @@ function rune(letter: string): P[][] {
 class Pen {
   readonly canvas = document.createElement("canvas");
   private c: CanvasRenderingContext2D;
+  /** what's drawn now is a symbol, not one of the big lines */
+  symbols = false;
   constructor(private size: number, private rand: () => number) {
     this.canvas.width = this.canvas.height = size;
     this.c = this.canvas.getContext("2d")!;
@@ -64,7 +66,7 @@ class Pen {
       const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 0.05));
       for (let j = 0; j < steps; j++) {
         const t = t0 + ((t1 - t0) * (i + (j + 0.5) / steps)) / n;
-        c.strokeStyle = `rgb(255,${Math.round(t * 255)},0)`;
+        c.strokeStyle = `rgb(255,${Math.round(t * 255)},${this.symbols ? 255 : 0})`;
         c.lineWidth = Math.max(1, w * k * (0.78 + this.rand() * 0.44));
         c.beginPath();
         c.moveTo((x0 + ((x1 - x0) * j) / steps + REACH) * k, (y0 + ((y1 - y0) * j) / steps + REACH) * k);
@@ -97,6 +99,7 @@ export function seal(name: string, seed = name, size = 1024) {
   // the name, over and over, with a star between
   const letters = (name.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "") || "penumbra").slice(0, 34);
   const word = [...letters, "*"];
+  ring.symbols = true;
   const slots = Math.max(1, Math.round(46 / word.length)) * word.length;
   for (let i = 0; i < slots; i++) {
     const a = (TAU * (i + 0.5)) / slots - Math.PI / 2;
@@ -111,6 +114,7 @@ export function seal(name: string, seed = name, size = 1024) {
   }
 
   // thorns or ticks around the outside
+  ring.symbols = false;
   const thorns = [0, 24, 36, 48, 72][Math.floor(r() * 5)];
   for (let i = 0; i < thorns; i++) {
     const a = (TAU * i) / thorns;
@@ -130,6 +134,7 @@ export function seal(name: string, seed = name, size = 1024) {
   star.arc(0, 0, hole, 0.007, 0.5, 0.8);
 
   // a small mark at every point
+  star.symbols = true;
   const mark = Math.floor(r() * 4);
   for (let i = 0; i < n; i++) {
     const a = a0 + (TAU * i) / n + (mark === 3 ? Math.PI / n : 0);

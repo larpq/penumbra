@@ -13,10 +13,10 @@ with umbra's liquid glass dock, pointer effects and glass system.
 - updates itself. see "updates" below
 - settings in six tabs:
   - **sound:** volume, volume curve (natural / linear), volume step, sleep timer (15–60 min or end of song)
-  - **visuals:** the look, how hard it hits, bright flashes, live liquid, feeling the beat
+  - **visuals:** the look, its colour, a switch for every single effect, how hard it hits, bright flashes, feeling the beat
   - **playback:** take over on launch, seek step, refresh rate (live / balanced / saver)
   - **look:** low-usage mode, accent (album, monochrome or a fixed colour), colour strength, liquid glass (off = flat oled), animations, dock magnify, magnetic buttons, cursor glow, cover tilt, backdrop on/off, intensity and drift, interface scale, compact lists
-  - **window:** mini player (ctrl m), always on top, global hotkeys (media keys, ctrl alt space / arrows) that work in the background
+  - **window:** fullscreen (f11), mini player (ctrl m), always on top, global hotkeys (media keys, ctrl alt space / arrows) that work in the background
   - **account:** sign out, updates, clear cache, reset settings
 - effects (windows): 10-band eq, bass boost, reverb, stereo width and presets, applied through equalizer apo while spotify keeps playing, so plays still count on spotify and last.fm. see "effects" below
 - effects: the dock and glows take the colours of the current cover, a cover that tilts toward the cursor with a moving glare, a morphing play/pause icon with a ripple, a slowly drifting backdrop
@@ -76,13 +76,16 @@ settings → visuals, or press `v`. they're off until you pick a look:
 - **blood:** a room of crumpled foil with lasers, and everything bleeds
 - **bells:** chrome bells hanging on cords in a green storm, and liquid chrome instead of blood. push them with the cursor
 - **beast:** the app sits in something's fur. its eyes open on the beat and follow your cursor
+- **custom:** mix any effect from any of them, or switch on everything at once
+
+under "everything in …" every single effect of a look has its own switch, from the star, the lasers or one kind of
+splash to the shaking and the grain. each look remembers its own, and "back to normal" undoes it.
 
 every look comes in its own colour. it can also take the colour of the cover, so it changes with every song, or
 any colour you pick, from white to black ink.
 
-you can set how strong it gets, whether hits knock the whole app around, and whether the biggest ones flash.
-**live liquid** simulates thousands of drops that pour over the app and slosh around. it's super heavy, so it
-has its own switch and starts off. covers stay clean (only the beast's fur hangs a little way over them) and
+you can set how strong it gets, and whether the biggest hits flash. **live liquid** simulates thousands of drops
+that pour over the app and slosh around. it's super heavy, so it starts off in every look. covers stay clean (only the beast's fur hangs a little way over them) and
 writing keeps a calm spot behind it. low-usage mode turns all of it off.
 
 ### feeling the beat
@@ -156,6 +159,8 @@ spotify changed what development-mode apps can do in 2026. penumbra is written a
 | → / ← | seek 5 s |
 | m / s / r | mute / shuffle / repeat |
 | ctrl k or / | search |
+| f11 | fullscreen, esc leaves it too |
+| ctrl m | mini player |
 | v | visuals on / off |
 | alt ← or backspace | back |
 
@@ -173,7 +178,8 @@ src/
   player.ts       web playback sdk + spotify connect remote, polling, commands
   keys.ts         shortcuts
   update.ts       when to look for a new version, and telling you about it
-  visuals/        engine.ts runs a look: back.ts draws behind the app, front.ts on it, beat.ts follows the music
+  visuals/        engine.ts runs a look: back.ts draws behind the app, front.ts on it, beat.ts follows the music.
+                  parts.ts lists every effect, looks.ts what each look is made of
   fonts/          the headings of the looks (sil open font license)
   components/     now-playing stage, seek / volume sliders, tiles, track list
   pages/          home, search, library, album, playlist, artist, queue, settings, sign-in

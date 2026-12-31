@@ -1,4 +1,6 @@
 import type { WorldId } from "./looks";
+import type { Part } from "./parts";
+import type { Block } from "./place";
 
 /** What every part of the visuals gets to see each frame. */
 export type Rect = { x: number; y: number; w: number; h: number; r: Corners };
@@ -7,8 +9,8 @@ export type Corners = [number, number, number, number];
 export type RGB = [number, number, number];
 
 export type Look = {
-  /** what's behind the app */
-  world: WorldId;
+  /** the effects it's made of */
+  parts: Part[];
   /** its own colour as a hue, for the app's accent */
   hue: number;
   /** the look's own light, for lines, glows and lasers */
@@ -38,6 +40,12 @@ export type Scene = {
   t: number;
   dt: number;
   look: Look;
+  /** the same for each world: custom has several, in a colour of their own */
+  worlds: Record<WorldId, Look>;
+  /** how much of every effect there is, 0..1: switched on or off, it fades */
+  on: Record<Part, number>;
+  /** the effects that are switched on */
+  want: (part: Part) => boolean;
   /** 0..1 from the settings */
   power: number;
   flashes: boolean;
@@ -53,7 +61,12 @@ export type Scene = {
   art: Rect | null;
   covers: Rect[];
   panels: Rect[];
+  /** writing line by line, and what is there to press */
   text: Rect[];
+  /** goes up when there's another page, or when scrolling has come to rest */
+  page: number;
+  /** what hangs behind the app, so nothing else goes there */
+  taken: Block[];
 };
 
 /** Where the outline of a shape is, right above or below x: its corners are round. */

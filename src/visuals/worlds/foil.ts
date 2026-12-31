@@ -29,7 +29,7 @@ void main() {
 }`;
 
 const ROOM = `${COMMON}${WET}
-uniform sampler2D uFolds; uniform vec3 uDeep, uThin; uniform float uFlow, uLaser, uLamp, uFan[10]; uniform vec2 uFrom[2];
+uniform sampler2D uFolds; uniform vec3 uDeep, uThin; uniform float uFlow, uLaser, uLamp, uFan[10], uShow[3]; uniform vec2 uFrom[2];
 
 /** blood on the wall in lanes w wide: each one runs, dries and runs again */
 float lanes(vec2 p, float w, float seed) {
@@ -63,33 +63,36 @@ vec3 beams(vec2 p, float haze) {
 void main() {
   vec2 u = gl_FragCoord.xy / uRes, p = vec2(u.x * uSize.x / uSize.y, 1. - u.y), q = (u - .5) * vec2(uSize.x / uSize.y, 1.);
   vec4 s = texture(uSmoke, u);
-  // the wall leans with the cursor a little and shakes when it's hit
-  vec2 w = u + uEye * vec2(-.006, .006) + (s.gb - .5) * .006 * uDrop;
-  float blur = .7 + 1.9 * smoothstep(.15, .7, length(q - uEye * vec2(.3, .2)));
-  vec4 f = textureLod(uFolds, w * .96 + .02, blur);
-  vec3 n = normalize(vec3((f.xy - .5) * 3.6, 1.)), r = reflect(-normalize(vec3(-q * .9, 1.7)), n);
+  float key = .10 + .50 * uLow + 1.3 * uKick + 1.2 * uDrop, solid = uShow[0]; vec3 c = vec3(0);
+  if (uShow[0] > 0.) {
+    // the wall leans with the cursor a little and shakes when it's hit
+    vec2 w = u + uEye * vec2(-.006, .006) + (s.gb - .5) * .006 * uDrop;
+    float blur = .7 + 1.9 * smoothstep(.15, .7, length(q - uEye * vec2(.3, .2)));
+    vec4 f = textureLod(uFolds, w * .96 + .02, blur);
+    vec3 n = normalize(vec3((f.xy - .5) * 3.6, 1.)), r = reflect(-normalize(vec3(-q * .9, 1.7)), n);
 
-  float t = uT * .16, key = .10 + .50 * uLow + 1.3 * uKick + 1.2 * uDrop;
-  vec3 a = normalize(vec3(cos(t) * .8, .55, .6)), b = normalize(vec3(-.75, -.35 + .3 * sin(t * 1.7), .55)), up = normalize(vec3(.1 * sin(t), .9, .35));
-  float ka = max(dot(r, a), 0.), kb = max(dot(r, b), 0.), ku = max(dot(r, up), 0.);
-  vec3 c = uTint * (pow(ka, 11.) * .42 + pow(ka, 60.) * 1.7) * key + uTint * pow(kb, 14.) * (.06 + .8 * uKick);
-  c += uAlbum * (pow(ku, 4.) * .07 + pow(kb, 7.) * .14 + pow(ku, 40.) * .7) * (.5 + .9 * uMid);
-  c += vec3(1., .93, .9) * pow(ka, 90.) * (.10 + .5 * uHigh) + vec3(1., .95, .93) * pow(ku, 14.) * uLamp;
-  c *= .12 + .88 * f.z * f.z;
-  c += uTint * (.012 + .05 * uDrop) * s.r;                               // red haze in the room
+    float t = uT * .16;
+    vec3 a = normalize(vec3(cos(t) * .8, .55, .6)), b = normalize(vec3(-.75, -.35 + .3 * sin(t * 1.7), .55)), up = normalize(vec3(.1 * sin(t), .9, .35));
+    float ka = max(dot(r, a), 0.), kb = max(dot(r, b), 0.), ku = max(dot(r, up), 0.);
+    c = uTint * (pow(ka, 11.) * .42 + pow(ka, 60.) * 1.7) * key + uTint * pow(kb, 14.) * (.06 + .8 * uKick);
+    c += uAlbum * (pow(ku, 4.) * .07 + pow(kb, 7.) * .14 + pow(ku, 40.) * .7) * (.5 + .9 * uMid);
+    c += vec3(1., .93, .9) * pow(ka, 90.) * (.10 + .5 * uHigh) + vec3(1., .95, .93) * pow(ku, 14.) * uLamp;
+    c *= (.12 + .88 * f.z * f.z) * uShow[0];
+  }
+  c += uTint * (.012 + .05 * uDrop) * s.r * uShow[2];                    // red haze in the room
 
   // what runs down it
   vec2 e = vec2(1.5 / uSize.y, 0);
-  float h = wall(p);
+  float h = uShow[1] > 0. ? wall(p) : 0.;
   if (h > .0002) {
     vec2 g = vec2(wall(p + e.xy) - wall(p - e.xy), wall(p + e.yx) - wall(p - e.yx)) / (2. * e.x);
     vec3 m = normalize(vec3(-g.x * 1.1, g.y * 1.1, 1.));
     vec4 l = wet(m, h * 130., 1., .02, uDeep, uThin, 0., uTint, uKick * .6 + uLow * .3);
-    c = mix(c, l.rgb * (.30 + .5 * key), smoothstep(.0002, .0022, h) * l.a);
+    float k = smoothstep(.0002, .0022, h) * l.a * uShow[1]; c = mix(c, l.rgb * (.30 + .5 * key), k); solid = max(solid, k);
   }
-  c += beams(p, s.r * s.r);
+  if (uLaser > .001) c += beams(p, s.r * s.r * uShow[2]);
   c *= 1. - .55 * smoothstep(.35, .95, length(q * vec2(.75, 1.)));
-  o = done(c, u);
+  o = done(c, solid, u);
 }`;
 
 export class FoilWorld implements World {
@@ -111,6 +114,7 @@ export class FoilWorld implements World {
     this.room = new Program(gl, ROOM);
   }
 
+  /** The folds, once for every window size. */
   private crumple() {
     const { gl } = this;
     const { width, height } = gl.canvas;
@@ -125,7 +129,6 @@ export class FoilWorld implements World {
     fullscreen(gl);
     gl.bindTexture(gl.TEXTURE_2D, this.foil.tex);
     gl.generateMipmap(gl.TEXTURE_2D);
-    drawTo(gl, null);
   }
 
   hit(what: Hit, s: number, c: Scene) {
@@ -138,19 +141,24 @@ export class FoilWorld implements World {
     }
   }
 
-  frame(c: Scene, u: Record<string, Value>) {
+  step({ dt, playing }: Scene) {
     this.crumple();
-    const { dt, t } = c;
-    this.flow += dt * (0.02 + 0.075 * beat.low * beat.energy + 0.1 * beat.kick) * +c.playing;
+    this.flow += dt * (0.02 + 0.075 * beat.low * beat.energy + 0.1 * beat.kick) * +playing;
     this.laser = Math.max(0.3 * clamp((beat.energy - 0.5) * 2) * beat.low, this.laser * Math.exp(-dt / (this.laser > 1 ? 0.55 : 0.2)));
     this.lamp *= Math.exp(-dt / 0.06);
-    const fan: number[] = [];
     for (const i of [0, 1]) {
       this.aim[i] += (this.to[i] - this.aim[i]) * (1 - Math.exp(-dt * 14));
       this.wide[i] += (this.far[i] - this.wide[i]) * (1 - Math.exp(-dt * 7));
-      for (let j = -2; j <= 2; j++) fan.push(this.aim[i] + j * this.wide[i] + 0.05 * Math.sin(t * 0.5 + i * 2 + j));
     }
-    this.room.use({ ...u, uFolds: this.foil!, uDeep: c.look.deep, uThin: c.look.thin, uFlow: this.flow, uLaser: this.laser * (0.4 + 0.6 * c.power), uLamp: this.lamp, uFan: fan, uFrom: [-0.04, -0.05, c.w / c.h + 0.04, -0.05] });
+  }
+
+  under(c: Scene, u: Record<string, Value>) {
+    const { on, worlds: { foil: look } } = c;
+    const fan = [0, 1].flatMap((i) => [-2, -1, 0, 1, 2].map((j) => this.aim[i] + j * this.wide[i] + 0.05 * Math.sin(c.t * 0.5 + i * 2 + j)));
+    this.room.use({
+      ...u, uFolds: this.foil!, uDeep: look.deep, uThin: look.thin, uFlow: this.flow, uLaser: this.laser * (0.4 + 0.6 * c.power) * on.lasers, uLamp: this.lamp,
+      uFan: fan, uFrom: [-0.04, -0.05, c.w / c.h + 0.04, -0.05], uShow: [on.foil, on.bleed, on.haze],
+    });
     fullscreen(this.gl);
   }
 }

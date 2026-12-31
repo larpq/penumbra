@@ -12,7 +12,7 @@ import { toast } from "../toast";
 import type { Me } from "../types";
 import { installUpdate, lookForUpdate, update } from "../update";
 import { Icon, Toggle } from "../ui";
-import { GLOBAL_KEYS, mini, toggleMini } from "../window";
+import { full, GLOBAL_KEYS, mini, toggleFull, toggleMini } from "../window";
 import { nav } from "../nav";
 import { Effects } from "./Effects";
 import { VisualsTab } from "./Visuals";
@@ -196,10 +196,14 @@ function Look({ s, set }: P) {
 
 function Window({ s, set }: P) {
   const isMini = mini.use((x) => x.on);
+  const isFull = full.use((x) => x.on);
   return (
     <>
       <h2>window</h2>
       <div className="panel rows">
+        <Row label="fullscreen" help="only penumbra, nothing else on the screen. also the corners in the title bar, or f11.">
+          <button className="btn sm" onClick={() => toggleFull()}><Icon name={isFull ? "unfull" : "full"} size={14} /> {isFull ? "leave fullscreen" : "go fullscreen"}</button>
+        </Row>
         <Row label="mini player" help="shrink penumbra to just the now-playing panel. also the button in the title bar, or ctrl m.">
           <button className="btn sm" onClick={toggleMini}><Icon name={isMini ? "expand" : "shrink"} size={14} /> {isMini ? "full player" : "open mini player"}</button>
         </Row>

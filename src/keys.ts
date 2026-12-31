@@ -4,7 +4,7 @@ import { cycleRepeat, livePosition, next, nudgeVolume, player, previous, seek, t
 import { goBack, goTop } from "./nav";
 import { settings } from "./settings";
 import { toggleLook } from "./visuals/switch";
-import { toggleMini } from "./window";
+import { full, toggleFull, toggleMini } from "./window";
 
 export const SHORTCUTS: [string, string][] = [
   ["space", "play / pause"],
@@ -17,6 +17,7 @@ export const SHORTCUTS: [string, string][] = [
   ["r", "repeat"],
   ["ctrl k  or  /", "search"],
   ["alt ←  or  backspace", "back"],
+  ["f11", "fullscreen (esc leaves it too)"],
   ["ctrl m", "mini player"],
   ["v", "visuals on / off"],
 ];
@@ -35,6 +36,10 @@ export function installShortcuts() {
         return next();
       case "MediaTrackPrevious":
         return previous();
+      case "F11":
+        e.preventDefault();
+        if (!e.repeat) toggleFull();
+        return;
     }
     if (mod && e.key.toLowerCase() === "m") {
       e.preventDefault();
@@ -51,6 +56,7 @@ export function installShortcuts() {
       if (e.key === "Escape") el.blur();
       return;
     }
+    if (e.key === "Escape" && full.get().on) return void toggleFull(false);
     if (e.altKey && e.key === "ArrowLeft") return goBack();
 
     switch (e.key) {

@@ -644,17 +644,23 @@ code { font: 12px ui-monospace, "Cascadia Mono", monospace; user-select: text; }
 @font-face { font-family: "look blood"; src: url("./fonts/anton.woff2") format("woff2"); }
 @font-face { font-family: "look bells"; src: url("./fonts/sedgwick-ave-display.woff2") format("woff2"); }
 @font-face { font-family: "look beast"; src: url("./fonts/rubik-beastly.woff2") format("woff2"); }
-[data-look]:not([data-look="off"]) .main h1 { line-height: 1.12; letter-spacing: 0; font-weight: 400; color: transparent; background-clip: text; padding: 0 .12em .08em 0; }
-[data-look="hexxed"] .main h1 { font-family: "look hexxed", serif; font-size: 40px; background-image: linear-gradient(180deg, #fff 30%, color-mix(in srgb, var(--look) 72%, #fff) 78%, color-mix(in srgb, var(--look) 66%, #000)); filter: drop-shadow(0 0 10px color-mix(in srgb, var(--look) 45%, transparent)); }
-[data-look="blood"] .main h1 { font-family: "look blood", sans-serif; font-size: 34px; text-transform: uppercase; background-image: linear-gradient(176deg, color-mix(in srgb, var(--look) 52%, #000) 8%, color-mix(in srgb, var(--look) 94%, #000) 40%, #f4ece6 47%, #cfc4bd); filter: drop-shadow(0 2px 0 color-mix(in srgb, var(--look) 24%, #000)) drop-shadow(0 6px 14px rgba(0, 0, 0, .6)); }
-[data-look="bells"] .main h1 { font-family: "look bells", cursive; font-size: 38px; background-image: linear-gradient(180deg, #fff 18%, color-mix(in srgb, var(--look) 8%, #a2a2a4) 40%, color-mix(in srgb, var(--look) 7%, #1c1c1e) 50%, color-mix(in srgb, var(--look) 14%, #fff) 58%, color-mix(in srgb, var(--look) 78%, #fff) 84%, color-mix(in srgb, var(--look) 52%, #000)); filter: drop-shadow(0 0 1px var(--look)) drop-shadow(0 0 9px color-mix(in srgb, var(--look) 45%, transparent)); }
-[data-look="beast"] .main h1 { font-family: "look beast", sans-serif; font-size: 34px; background-image: linear-gradient(180deg, color-mix(in srgb, var(--look) 18%, #fff) 22%, color-mix(in srgb, var(--look) 62%, #fff) 82%); filter: drop-shadow(0 1px 0 rgba(0, 0, 0, .7)) drop-shadow(0 4px 12px rgba(0, 0, 0, .8)); }
-[data-look] .main .hero h1.hero-title { font-size: 46px; }
-[data-look="beast"] .main .hero h1.hero-title { font-size: 40px; }
+[data-letters]:not([data-letters="off"]) .main h1 { line-height: 1.12; letter-spacing: 0; font-weight: 400; color: transparent; background-clip: text; padding: 0 .12em .08em 0; }
+[data-letters="hexxed"] .main h1 { font-family: "look hexxed", serif; font-size: 40px; background-image: linear-gradient(180deg, #fff 30%, color-mix(in srgb, var(--look) 72%, #fff) 78%, color-mix(in srgb, var(--look) 66%, #000)); filter: drop-shadow(0 0 10px color-mix(in srgb, var(--look) 45%, transparent)); }
+[data-letters="blood"] .main h1 { font-family: "look blood", sans-serif; font-size: 34px; text-transform: uppercase; background-image: linear-gradient(176deg, color-mix(in srgb, var(--look) 52%, #000) 8%, color-mix(in srgb, var(--look) 94%, #000) 40%, #f4ece6 47%, #cfc4bd); filter: drop-shadow(0 2px 0 color-mix(in srgb, var(--look) 24%, #000)) drop-shadow(0 6px 14px rgba(0, 0, 0, .6)); }
+[data-letters="bells"] .main h1 { font-family: "look bells", cursive; font-size: 38px; background-image: linear-gradient(180deg, #fff 18%, color-mix(in srgb, var(--look) 8%, #a2a2a4) 40%, color-mix(in srgb, var(--look) 7%, #1c1c1e) 50%, color-mix(in srgb, var(--look) 14%, #fff) 58%, color-mix(in srgb, var(--look) 78%, #fff) 84%, color-mix(in srgb, var(--look) 52%, #000)); filter: drop-shadow(0 0 1px var(--look)) drop-shadow(0 0 9px color-mix(in srgb, var(--look) 45%, transparent)); }
+[data-letters="beast"] .main h1 { font-family: "look beast", sans-serif; font-size: 34px; background-image: linear-gradient(180deg, color-mix(in srgb, var(--look) 18%, #fff) 22%, color-mix(in srgb, var(--look) 62%, #fff) 82%); filter: drop-shadow(0 1px 0 rgba(0, 0, 0, .7)) drop-shadow(0 4px 12px rgba(0, 0, 0, .8)); }
+/* Custom's words are cut out of all four. */
+@font-face { font-family: "look mixed"; src: url("./fonts/anton.woff2") format("woff2"); size-adjust: 84%; }
+@font-face { font-family: "look mixed"; src: url("./fonts/manufacturing-consent.woff2") format("woff2"); size-adjust: 112%; unicode-range: U+44, U+48, U+4B-4C, U+51, U+53, U+64, U+68, U+6B-6C, U+71, U+73; }
+@font-face { font-family: "look mixed"; src: url("./fonts/sedgwick-ave-display.woff2") format("woff2"); size-adjust: 110%; unicode-range: U+41, U+45, U+47, U+49, U+56, U+5A, U+61, U+65, U+67, U+69, U+76, U+7A; }
+@font-face { font-family: "look mixed"; src: url("./fonts/rubik-beastly.woff2") format("woff2"); size-adjust: 88%; unicode-range: U+42, U+4F-50, U+54-55, U+57, U+62, U+6F-70, U+74-75, U+77; }
+[data-letters="custom"] .main h1 { font-family: "look mixed", sans-serif; font-size: 38px; background-image: linear-gradient(178deg, #fff 22%, color-mix(in srgb, var(--look) 60%, #fff) 62%, color-mix(in srgb, var(--look) 80%, #000)); filter: drop-shadow(0 2px 0 rgba(0, 0, 0, .75)) drop-shadow(0 0 10px color-mix(in srgb, var(--look) 40%, transparent)); }
+[data-letters]:not([data-letters="off"]) .main .hero h1.hero-title { font-size: 46px; }
+[data-letters="beast"] .main .hero h1.hero-title { font-size: 40px; }
 
 /* ---- Settings: visuals ---------------------------------------------------- */
-.looks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 6px; }
-.look { position: relative; aspect-ratio: 5 / 6; border-radius: 14px; overflow: hidden; background: #0a0a0c; text-align: left; display: grid; align-content: end; padding: 11px 12px; isolation: isolate; box-shadow: inset 0 0 0 1px var(--edge); transition: transform .4s var(--spring), box-shadow .25s; }
+.looks { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-bottom: 6px; }
+.look { position: relative; aspect-ratio: 4 / 5; border-radius: 14px; overflow: hidden; background: #0a0a0c; text-align: left; display: grid; align-content: end; padding: 11px 12px; isolation: isolate; box-shadow: inset 0 0 0 1px var(--edge); transition: transform .4s var(--spring), box-shadow .25s; }
 .look:hover { transform: translateY(-3px); }
 .look img { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; transition: transform 1.2s var(--ease); }
 .look:hover img { transform: scale(1.1); }
@@ -665,6 +671,18 @@ code { font: 12px ui-monospace, "Cascadia Mono", monospace; user-select: text; }
 .look-name { font-weight: 650; }
 .look-about { color: rgba(255, 255, 255, .62); font-size: 11px; line-height: 1.35; }
 .no-motion .look, .no-motion .look img { transition: none; }
+.parts-head { display: flex; align-items: baseline; gap: 8px; }
+.parts-head h2 { margin-right: 4px; }
+.parts-head .muted { margin-right: auto; }
+.parts { padding: 4px 16px 16px; }
+.parts-group { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 14px; }
+.parts-title { grid-column: 1 / -1; margin: 14px 0 4px; color: var(--dim); font-size: 12px; }
+.part { display: grid; grid-template-columns: 1fr auto; align-content: center; align-items: center; column-gap: 12px; padding: 8px 10px; margin: 0 -10px; border-radius: 12px; text-align: left; transition: background .2s; }
+.part:hover { background: var(--glass-2); }
+.part-name { font-weight: 550; }
+.part-about { grid-row: 2; color: var(--dim); font-size: 11.5px; line-height: 1.35; }
+.part .toggle { grid-area: 1 / 2 / 3; }
+.part:not(.on) .part-name { color: var(--dim); }
 .pad-row { padding-top: 0; border-top: 0 !important; }
 .pad { position: relative; flex: 1; height: 116px; border-radius: 14px; cursor: crosshair; touch-action: none; outline: none; box-shadow: inset 0 0 0 1px var(--edge); }
 .pad:focus-visible { box-shadow: 0 0 0 2px var(--accent); }

@@ -30,7 +30,7 @@ export const CORNERS = (LINKS + 1) * 2;
 /** a: root, length, width. b: which way it hangs (0 = down), seed, marking, how much light. */
 const LOCK = `
 layout(location=0) in vec4 a; layout(location=1) in vec4 b;
-uniform vec2 uSize; uniform sampler2D uField; uniform vec4 uEyes[9]; uniform float uT, uStand, uShiver; out vec3 vU; out vec2 vS; flat out vec4 vB; flat out vec3 vE;
+uniform vec2 uSize; uniform sampler2D uField; uniform vec4 uEyes[9]; uniform float uT, uStand, uShiver, uLong; out vec3 vU; out vec2 vS; flat out vec4 vB; flat out vec3 vE;
 void main() {
   float t0 = float(gl_VertexID >> 1) / ${LINKS}., side = float(gl_VertexID & 1) * 2. - 1., L = a.z, seed = b.y; vec2 p = a.xy;
   vec4 f = textureLod(uField, p / uSize, 0.);
@@ -44,7 +44,7 @@ void main() {
     cut *= mix(1., smoothstep(.18, .85, r), .92 * e.w);
     lit.x += e.w * exp(-r * 1.0);
   }
-  d = normalize(d); L *= cut * (1. + .10 * f.z - .22 * uStand);
+  d = normalize(d); cut *= uLong; L *= cut * (1. + .10 * f.z - .22 * uStand);
   vec2 q = p, dir = d, curl = vec2(-d.y, d.x) * (seed * 2. - 1.) * .55;
   for (int i = 0; i < ${LINKS}; i++) { float t = (float(i) + .5) / ${LINKS}.; if (t > t0) break; dir = normalize(d + f.xy * (.25 + 1.5 * t) + curl * t * t + vec2(0, .5 * t)); q += dir * L / ${LINKS}.; }
   q += vec2(-dir.y, dir.x) * side * a.w * mix(.5, 1., cut) * .5;

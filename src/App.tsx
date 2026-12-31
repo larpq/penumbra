@@ -14,7 +14,7 @@ import { settings } from "./settings";
 import type { Me } from "./types";
 import { greet } from "./update";
 import { Icon } from "./ui";
-import { mini, toggleMini } from "./window";
+import { full, mini, toggleFull, toggleMini } from "./window";
 import { Visuals } from "./visuals";
 import { Album } from "./pages/Album";
 import { Artist } from "./pages/Artist";
@@ -53,20 +53,27 @@ export default function App() {
 function Titlebar() {
   const win = getCurrentWindow();
   const isMini = mini.use((s) => s.on);
+  const isFull = full.use((s) => s.on);
   const bells = settings.use((s) => s.look === "bells" && !s.eco);
+  const drag = { "data-tauri-drag-region": isFull ? "false" : "" }; // a window that fills the screen stays put
   return (
-    <header className="titlebar" data-tauri-drag-region>
-      <div className="brand" data-tauri-drag-region>
+    <header className="titlebar" {...drag}>
+      <div className="brand" {...drag}>
         <div className="brand-mark" />
         {bells ? "pënumbra" : "penumbra"}
       </div>
-      <div className="drag" data-tauri-drag-region />
+      <div className="drag" {...drag} />
       <div className="winbtns">
         <button className="winbtn" onClick={toggleMini} aria-label={isMini ? "full player" : "mini player"} title={isMini ? "full player (ctrl m)" : "mini player (ctrl m)"}>
           <Icon name={isMini ? "expand" : "shrink"} size={14} />
         </button>
+        {!isMini && (
+          <button className="winbtn" onClick={() => toggleFull()} aria-label={isFull ? "leave fullscreen" : "fullscreen"} title={isFull ? "leave fullscreen (f11)" : "fullscreen (f11)"}>
+            <Icon name={isFull ? "unfull" : "full"} size={14} />
+          </button>
+        )}
         <button className="winbtn" onClick={() => win.minimize()} aria-label="minimize"><Icon name="min" size={14} /></button>
-        {!isMini && <button className="winbtn" onClick={() => win.toggleMaximize()} aria-label="maximize"><Icon name="max" size={12} /></button>}
+        {!isMini && !isFull && <button className="winbtn" onClick={() => win.toggleMaximize()} aria-label="maximize"><Icon name="max" size={12} /></button>}
         <button className="winbtn close" onClick={() => win.close()} aria-label="close"><Icon name="x" size={14} /></button>
       </div>
     </header>

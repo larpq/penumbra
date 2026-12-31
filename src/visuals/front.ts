@@ -3,6 +3,7 @@ import { beat, type Hit } from "./beat";
 import { Crowns } from "./crown";
 import { Fur } from "./fur";
 import type { Liquid } from "./liquid";
+import type { Part } from "./parts";
 import { clearest } from "./place";
 import { bottomAt, clamp, pick, rnd, sideAt, topAt, wob, type Rect, type Scene } from "./scene";
 import { WET } from "./wet";
@@ -66,13 +67,13 @@ void main() {
 
 /** Covers stay clean (red), writing gets a thinner coat (green), and the dock floats above all of it (blue). b: how round every corner is. */
 const MASK = `
-in vec2 vP; flat in vec4 vA, vB; uniform vec4 uInto; out vec4 o;
+in vec2 vP; flat in vec4 vA, vB; uniform vec4 uInto; uniform float uSoft; out vec4 o;
 void main() {
   vec2 c = (vA.xy + vA.zw) * .5, h = (vA.zw - vA.xy) * .5, d = vP - c;
   float r = d.y < 0. ? (d.x < 0. ? vB.x : vB.y) : d.x < 0. ? vB.w : vB.z; vec2 q = abs(d) - h + r;
-  o = uInto * (1. - smoothstep(-.6, .6, length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r));
+  o = uInto * (1. - smoothstep(-.6, uSoft, length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r));
 }`;
-const BOX = QUAD.replace("float r = max(b.x, b.y) + 1.5;", "float r = 1.;").replace("vec2 d = a.zw - a.xy; float l = length(d);", "float l = 0.; vec2 d = vec2(0);").replace("vec2 p = mix(a.xy, a.zw, c.x * .5 + .5) + (x * c.x + y * c.y) * r;", "vec2 p = mix(a.xy, a.zw, c * .5 + .5) + c;");
+const BOX = QUAD.replace("float r = max(b.x, b.y) + 1.5;", "float r = 1.;").replace("vec2 d = a.zw - a.xy; float l = length(d);", "float l = 0.; vec2 d = vec2(0);").replace("vec2 p = mix(a.xy, a.zw, c.x * .5 + .5) + (x * c.x + y * c.y) * r;", "vec2 p = mix(a.xy, a.zw, c * .5 + .5) + c * (uSoft + 1.);").replace("uniform vec2 uSize;", "uniform vec2 uSize; uniform float uSoft;");
 
 const LIGHT = `
 uniform sampler2D uFilm, uDrops, uMask, uPool; uniform vec2 uRes, uSize, uMouse; uniform vec3 uDeep, uThin, uTint;
@@ -210,6 +211,8 @@ export class Front {
   private lastFlash = -9;
   private fur: { draw: Fur; locks: Quads; field: WebGLTexture } | null = null;
   private quiet = 0;
+  /** the effects that are switched on */
+  private want: Scene["want"] = () => false;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     const gl = context(canvas);
@@ -224,7 +227,7 @@ export class Front {
     this.bits = { vao: gl.createVertexArray()!, buf: gl.createBuffer()!, size: 0 };
     this.marks = new Quads(gl, 6000);
     this.drops = new Quads(gl, 2500);
-    this.boxes = new Quads(gl, 400);
+    this.boxes = new Quads(gl, 520);
     this.lights = new Quads(gl, 600);
     this.crowns = new Crowns(gl);
   }
@@ -253,7 +256,7 @@ export class Front {
   // ---- things that happen ------------------------------------------------
 
   private run(x: number, y: number, r: number, scrolls = false) {
-    if (this.runs.length < 110) this.runs.push({ x, y, r, v: 0, seed: rnd(1e3), scrolls, wall: null, side: 0, bend: 0, way: [0, 1], born: 0 });
+    if (this.want("runs") && this.runs.length < 110) this.runs.push({ x, y, r, v: 0, seed: rnd(1e3), scrolls, wall: null, side: 0, bend: 0, way: [0, 1], born: 0 });
   }
 
   private drip(x: number, y: number, r: number, scrolls = false) {
@@ -292,7 +295,7 @@ export class Front {
       }
     };
     for (let i = 0; i < arms; i++) branch(x, y, a0 + (i / arms) * Math.PI * 2 + rnd(-0.4, 0.4), rnd(50, 150) * (0.5 + s), 1.4 + 1.9 * s, 0, 0);
-    this.spark(x, y, 6 + 14 * s);
+    if (this.want("sparks")) this.spark(x, y, 6 + 14 * s);
   }
 
   /** Four long cuts that open one after another and bleed. */
@@ -345,44 +348,48 @@ export class Front {
   }
 
   hit(what: Hit, s: number, c: Scene) {
+    const want = (this.want = c.want);
     const k = c.power * c.look.liquid;
     const d = c.power * c.look.damage;
-    if (k > 0 && what === "kick") {
+    if (what === "kick") {
       const n = s * (1 + 2.4 * k) * (0.5 + rnd());
       for (let i = 0; i < n; i++) this.leak(c, rnd(1.3, 2.2 + 2.6 * s * k));
     }
     if (what === "clap") {
       const p = this.edge(c);
-      if (k > 0 && rnd() < 0.35 + 0.5 * s) {
-        this.splash(p.x, p.y, 0.25 + 0.55 * s * k, p.a, 0.9);
-        this.crowns.add(p.x, p.y, (70 + 150 * s) * (0.5 + 0.6 * k), p.a);
+      if (rnd() < 0.35 + 0.5 * s) {
+        if (want("splatter")) this.splash(p.x, p.y, 0.25 + 0.55 * s * k, p.a, 0.9);
+        if (want("crowns")) this.crowns.add(p.x, p.y, (70 + 150 * s) * (0.5 + 0.6 * k), p.a);
       }
-      if (d > 0 && rnd() < s * 0.55 * d) this.crack(p.x, p.y, s * (0.4 + 0.5 * d));
+      if (want("cracks") && rnd() < s * 0.55 * d) this.crack(p.x, p.y, s * (0.4 + 0.5 * d));
     }
     if (what === "drop") {
       const { main, stage } = c;
       const some = (x0: number, x1: number, y0: number, y1: number) => ({ x: main.x + main.w * rnd(x0, x1), y: main.y + main.h * rnd(y0, y1) });
-      if (d > 0) {
+      if (want("claws")) {
         // between the covers and the writing: where there is little room, small ones win. They don't show on covers, so better there than on words
         const full = [...words(c, 3), ...[...c.covers, c.dock].map((r) => ({ ...r, k: 0.6 }))];
         const swipe = () => ({ ...some(0.14, 0.86, 0.22, 0.82), len: rnd(220, 560), a: rnd(0.9, 1.25) + (rnd() < 0.5 ? 0 : Math.PI / 2 - 0.4) });
-        if (c.look.damage > 0.5) this.claw(clearest(full, 9, swipe, cuts, 60));
+        this.claw(clearest(full, 9, swipe, cuts, 60));
+      }
+      if (want("cracks")) {
         const p = clearest(words(c), 70, () => rim(stage), (q) => [q], 12);
         this.crack(p.x, p.y, 1.1);
       }
-      if (k > 0) {
-        const big = Math.min(c.w, c.h);
-        const { x, y } = clearest(words(c), 170, () => some(0.25, 0.75, 0.25, 0.65), (q) => [q]);
-        this.crowns.add(x, y, big * rnd(0.52, 0.64) * (0.6 + 0.4 * k));
-        this.splash(x, y, 1.1 * k, 0, 6);
-        for (let i = 0; i < 2; i++) {
-          const p = this.edge(c);
-          this.later.push({ at: rnd(0.05, 0.22), f: () => (this.crowns.add(p.x, p.y, big * rnd(0.2, 0.34), p.a), this.splash(p.x, p.y, 0.8 * k, p.a, 1.2)) });
-        }
-        for (let i = 0; i < 16 * k; i++) this.leak(c, rnd(2, 5.4));
+      const big = Math.min(c.w, c.h);
+      const burst = (x: number, y: number, size: number, n: number, a?: number, wide?: number) => {
+        if (want("crowns")) this.crowns.add(x, y, big * size, a);
+        if (want("splatter")) this.splash(x, y, n * k, a, wide);
+      };
+      const { x, y } = clearest(words(c), 170, () => some(0.25, 0.75, 0.25, 0.65), (q) => [q]);
+      burst(x, y, rnd(0.52, 0.64) * (0.6 + 0.4 * k), 1.1, undefined, 6);
+      for (let i = 0; i < 2; i++) {
+        const p = this.edge(c);
+        this.later.push({ at: rnd(0.05, 0.22), f: () => burst(p.x, p.y, rnd(0.2, 0.34), 0.8, p.a, 1.2) });
       }
+      for (let i = 0; i < 16 * k; i++) this.leak(c, rnd(2, 5.4));
     }
-    if (s > 0.45 && (what === "drop" || what === "kick" || what === "clap") && c.look.sparks > 0) {
+    if (s > 0.45 && (what === "drop" || what === "kick" || what === "clap") && want("sparks")) {
       const p = this.edge(c);
       this.spark(p.x, p.y, (4 + 18 * s) * c.look.sparks * c.power);
     }
@@ -395,7 +402,9 @@ export class Front {
 
   /** Somewhere liquid can come out: the top of the window, of the player, of a panel, or under a cover. */
   private leak(c: Scene, r: number) {
-    const w = rnd();
+    const [runs, drips] = [c.want("runs"), c.want("drips")];
+    if (!runs && !drips) return;
+    const w = runs && drips ? rnd() : runs ? rnd(0.8) : 0.9;
     const { stage, panels, covers } = c;
     if (w < 0.34) return this.run(rnd(6, c.w - 6), -4, r);
     if (w < 0.62 && stage.w) {
@@ -408,7 +417,7 @@ export class Front {
     const inMain = inside(c.main, p.x + p.w / 2, p.y + p.h / 2);
     const x = p.x + rnd(6, p.w - 6);
     if (list === panels && p.y > 30) this.run(x, topAt(p, x) + 1, r, inMain);
-    else this.drip(x, bottomAt(p, x), r * 0.9, inMain);
+    else if (drips) this.drip(x, bottomAt(p, x), r * 0.9, inMain);
   }
 
   /** A point on an edge, away from writing if it can be helped. */
@@ -424,6 +433,8 @@ export class Front {
     const m = this.marks;
     const d = this.drops;
     const push = 0.55 + 1.9 * beat.low * beat.low + 5 * beat.kick * beat.kick;
+    if (!c.want("runs")) this.runs = [];
+    if (!c.want("drips")) this.drips = [];
 
     this.later = this.later.filter((l) => (l.at -= dt) > 0 || (l.f(), false));
     this.lines = this.lines.filter((l) => {
@@ -617,8 +628,8 @@ export class Front {
     gl.bindTexture(gl.TEXTURE_2D, field);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, sheet.nx, sheet.ny, 0, gl.RGBA, gl.FLOAT, sheet.data);
     draw.draw(locks, {
-      uField: { tex: field }, uQuiet: { tex: field }, uEyes: NOBODY, uSize: this.size, uRes: [this.canvas.width, this.canvas.height], uT: c.t % 3600, uStand: 0, uShiver: beat.hat, uQuietly: 0, uUnder: 0, uRoot: 0.4, uMask: this.mask!, uBelow: 1,
-      uTint: c.look.light, uHot: c.look.hot, uAlbum: c.album, uLow: beat.low, uKick: beat.glow, uDrop: 0, uPower: c.power,
+      uLong: c.on.hem, uField: { tex: field }, uQuiet: { tex: field }, uEyes: NOBODY, uSize: this.size, uRes: [this.canvas.width, this.canvas.height], uT: c.t % 3600, uStand: 0, uShiver: beat.hat, uQuietly: 0, uUnder: 0, uRoot: 0.4, uMask: this.mask!, uBelow: 1,
+      uTint: c.worlds.beast.light, uHot: c.worlds.beast.hot, uAlbum: c.album, uLow: beat.low, uKick: beat.glow, uDrop: 0, uPower: c.power,
     });
   }
 
@@ -626,8 +637,9 @@ export class Front {
   frame(c: Scene, live: Liquid | null) {
     const { gl, px } = this;
     const [a, b] = this.film!;
-    const { main, look } = c;
+    const { main, look, on } = c;
     const H = this.canvas.height;
+    this.want = c.want;
     this.step(c);
 
     // the mask follows the page
@@ -637,16 +649,16 @@ export class Front {
       drawTo(gl, this.mask, true);
       gl.enable(gl.BLEND);
       gl.blendEquation(gl.MAX);
-      for (const r of c.text) this.boxes.add(r.x, r.y, r.x + r.w, r.y + r.h, 6, 6, 6, 6);
-      this.box.use({ uSize: this.size, uInto: [0, 1, 0, 0] });
+      for (const r of c.text) this.boxes.add(r.x, r.y, r.x + r.w, r.y + r.h, ...r.r);
+      this.box.use({ uSize: this.size, uInto: [0, 1, 0, 0], uSoft: 7 });
       this.boxes.draw();
       for (const r of c.covers) this.boxes.add(r.x, r.y, r.x + r.w, r.y + r.h, ...r.r);
-      this.box.use({ uSize: this.size, uInto: [1, 0, 0, 0] });
+      this.box.use({ uSize: this.size, uInto: [1, 0, 0, 0], uSoft: 0.6 });
       this.boxes.draw();
       this.boxes.add(c.dock.x, c.dock.y, c.dock.x + c.dock.w, c.dock.y + c.dock.h, ...c.dock.r);
       gl.blendEquation(gl.FUNC_ADD);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); // what's under it doesn't count there
-      this.box.use({ uSize: this.size, uInto: [0, 0, 1, 1] });
+      this.box.use({ uSize: this.size, uInto: [0, 0, 1, 1], uSoft: 0.6 });
       this.boxes.draw();
     }
 
@@ -656,9 +668,11 @@ export class Front {
     this.shift = [this.shift[0] - dx / px, this.shift[1] - dy / px];
     gl.disable(gl.BLEND);
     drawTo(gl, b);
+    // what was just switched off doesn't stay around for long
+    const gone = (...parts: Part[]) => +parts.some((p) => on[p] > 0 && !c.want(p));
     this.flow.use({
       uFilm: a, uBox: [main.x * px, H - (main.y + main.h) * px, (main.x + main.w) * px, H - main.y * px], uShift: [dx, -dy],
-      uDt: c.dt, uDry: c.playing ? 0.13 : 0.3, uHeal: 0.32 * px, uWipe: this.wipe, uSag: (c.dt * 0.55) / px,
+      uDt: c.dt, uDry: (c.playing ? 0.13 : 0.3) + 5 * gone("runs", "drips", "splatter"), uHeal: (0.32 + 14 * gone("cracks", "claws")) * px, uWipe: this.wipe, uSag: (c.dt * 0.55) / px,
     });
     fullscreen(gl);
     this.wipe = 1;
@@ -682,11 +696,11 @@ export class Front {
     this.light.use({
       uFilm: b, uDrops: this.wetNow!, uMask: this.mask!, uPool: this.pool!, uLive: live?.n ? 1 : 0, uRes: [this.canvas.width, H], uSize: this.size, uPx: px, uT: c.t % 97,
       uDeep: look.deep, uThin: look.thin, uTint: look.light, uMetal: look.metal, uLow: beat.low, uKick: beat.glow,
-      uFlash: this.flash, uGrain: look.grain, uVig: look.vignette, uPower: c.power,
+      uFlash: this.flash * on.glow, uGrain: look.grain * on.grain, uVig: look.vignette * on.edges, uPower: c.power,
     });
     fullscreen(gl);
     this.crowns.draw(c, this.mask!, [this.canvas.width, H], this.size);
-    if (look.world === "beast") this.hem(c);
+    if (on.hem > 0.02) this.hem(c);
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.FUNC_ADD);
     gl.blendFunc(gl.ONE, gl.ONE);

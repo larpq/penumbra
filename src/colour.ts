@@ -4,7 +4,7 @@ import type { Art } from "./art";
 import { settings, type Accent } from "./settings";
 import { createStore } from "./store";
 import { css, light, type Ink } from "./visuals/dye";
-import { LOOKS, type LookId } from "./visuals/looks";
+import { plain, type LookId } from "./visuals/looks";
 
 const FIXED: Record<Exclude<Accent, "album" | "mono">, number> = { ice: 200, violet: 258, rose: 340, mint: 155, amber: 38 };
 export const SWATCHES: [Accent, string][] = [
@@ -19,10 +19,10 @@ export const cover = createStore<{ ink: Ink | null; known: boolean }>({ ink: nul
 
 /** The colour that replaces a look's own one, if any. */
 export function lookInk(look: LookId = settings.get().look): Ink | null {
-  const { look_dye, look_ink } = settings.get();
+  const { look_dye, look_ink, look_parts } = settings.get();
   if (look === "off") return null;
   const by = look_dye[look] ?? "own";
-  if (by === "pick") return look_ink[look] ?? { h: LOOKS[look].hue, tone: 0 };
+  if (by === "pick") return look_ink[look] ?? { h: plain(look, look_parts).hue, tone: 0 };
   const { ink, known } = cover.get();
   return by === "cover" && known ? ink ?? { h: 0, tone: 0.8 } : null;
 }
@@ -34,8 +34,8 @@ export function applyColours(art?: Art | null) {
     const ink = art?.ink ?? null;
     if (was.ink?.h !== ink?.h || was.ink?.tone !== ink?.tone || was.known !== !!art?.read) cover.set({ ink, known: !!art?.read });
   }
-  const { accent, strength: k, eco, look } = settings.get();
-  const on = eco || look === "off" ? null : LOOKS[look]; // a look brings its colour along unless an accent is picked
+  const { accent, strength: k, eco, look, look_parts } = settings.get();
+  const on = eco || look === "off" ? null : plain(look, look_parts); // a look brings its colour along unless an accent is picked
   const ink = on && (lookInk() ?? { h: on.hue, tone: 0 });
   const root = document.documentElement.style;
   if (on) root.setProperty("--look", css(lookInk() ? light(ink!) : on.light));

@@ -1,5 +1,5 @@
-// Window-level settings: interface zoom, always on top, mini player and
-// global hotkeys (work while penumbra is minimized or in the background).
+// Window-level settings: interface zoom, always on top, mini player,
+// fullscreen and global hotkeys (work while penumbra is minimized or in the background).
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow, LogicalSize, PhysicalPosition } from "@tauri-apps/api/window";
 import { register, unregisterAll } from "@tauri-apps/plugin-global-shortcut";
@@ -10,19 +10,40 @@ import { createStore } from "./store";
 import { toast } from "./toast";
 
 export const mini = createStore<{ on: boolean }>({ on: false });
-let saved: { w: number; h: number; at: PhysicalPosition; max: boolean } | null = null; // the window to come back to
+export const full = createStore<{ on: boolean }>({ on: false });
+let saved: { w: number; h: number; at: PhysicalPosition; max: boolean; full: boolean } | null = null; // the window to come back to
 const MAIN_MIN = new LogicalSize(860, 560);
+
+/** Only the app and nothing else, not even the taskbar. */
+export async function toggleFull(on = !full.get().on) {
+  if (on && mini.get().on) await toggleMini();
+  if (on === full.get().on) return;
+  const resized = new Promise((done) => {
+    addEventListener("resize", done, { once: true });
+    setTimeout(done, 500);
+  });
+  full.set({ on });
+  try {
+    await getCurrentWindow().setFullscreen(on);
+    await resized;
+  } catch (e) {
+    full.set({ on: !on });
+    toast(`couldn't switch to ${on ? "fullscreen" : "a window"}: ${errText(e)}`, "bad");
+  }
+}
 
 export async function toggleMini() {
   const win = getCurrentWindow();
   const on = !mini.get().on;
   try {
     if (on) {
+      const was = full.get().on;
+      if (was) await toggleFull(false);
       const max = await win.isMaximized();
       if (max) await win.unmaximize();
       const f = await win.scaleFactor();
       const size = await win.innerSize();
-      saved = { w: size.width / f, h: size.height / f, at: await win.outerPosition(), max };
+      saved = { w: size.width / f, h: size.height / f, at: await win.outerPosition(), max, full: was };
       document.documentElement.classList.add("mini");
       await win.setMinSize(new LogicalSize(300, 440));
       await win.setSize(new LogicalSize(340, 640));
@@ -36,6 +57,7 @@ export async function toggleMini() {
     }
     mini.set({ on });
     applyOnTop();
+    if (!on && saved?.full) await toggleFull(true);
   } catch (e) {
     document.documentElement.classList.toggle("mini", mini.get().on);
     toast(`couldn't resize the window: ${errText(e)}`, "bad");
